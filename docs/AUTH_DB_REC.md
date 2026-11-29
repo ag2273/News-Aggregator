@@ -1,5 +1,12 @@
 # T4 Auth/DB Recommendation
 
+> **Historical.** This is the recommendation written for ticket T4. The decision that
+> was actually made is ADR 0002: self-hosted HMAC session tokens with scrypt
+> passwords and email/password sign-up with link verification (ADR 0006), no `jose`,
+> no OTP. One premise below was wrong at the time: the server was not on SQLite, it
+> stored everything in JSON files. Articles moved to SQLite later (PR #65); user data
+> is still JSON.
+
 ## Recommendation: Self-hosted JWT (not Supabase)
 
 **Reason:** This is an Egypt-focused app likely deployed on a local/self-managed server

@@ -1,81 +1,234 @@
-# Spec — مجمّع أخبار "رئيس التحرير"
+# Spec — «رئيس التحرير» news aggregator
 
-الحالة: مُنفّذ ومُشغَّل على الإنتاج. آخر مراجعة: 2026-11-18.
+Status: built and running in production. Last reviewed: 2026-11-29.
 
-## Problem Statement
-القارئ المصري محتاج يشوف كل الأخبار المهمة من مصادر موثوقة في مكان واحد، من غير ما يتنقل بين عشرات المواقع، ويقدر يخصّص مصارعه ويحفظ اللي يهمه، ويوصله العاجل فورًا.
+## Problem statement
+
+An Egyptian reader wants all the important news from trusted sources in one place,
+without hopping between dozens of sites. They want to tailor their sources, save what
+matters to them, follow their football, and get breaking news straight away.
 
 ## Solution
-تطبيق موبايل عربي (RTL) اسمه "رئيس التحرير" بيجمع أخبار من مصادر عربية ومصرية (RSS + Google News RSS)، ويعرضها في فييد متوازن بين المصادر بتصنيفات وترند وبحث، مع حسابات لمتابعة المصادر والفييد المخصص وحفظ المقالات. المقال الكامل يفتح جوه التطبيق (WebView) من المصدر الأصلي. الإشعارات العاجلة بتوصل عبر Firebase Cloud Messaging مباشرة.
 
-## User Stories
-1. كقارئ، عايز موجز أخبار من مصادر موثوقة في مكان واحد، عشان أوفر الوقت.
-2. كقارئ، عايز أشوف اسم المصدر ووقت النشر على كل خبر، عشان أثق وأعرف الحداثة.
-3. كقارئ، عايز أفتح المقال كاملًا جوه التطبيق، عشان تجربة سلسة.
-4. كقارئ، عايز أتصفح حسب التصنيف (مصر، اقتصاد، رياضة، صحة، تكنولوجيا، منوعات).
-5. كقارئ، عايز أشوف "الأكثر تداولًا".
-6. كقارئ، عايز صفحة مصدر تعرض كل أخباره.
-7. كقارئ، عايز أخبار عاجلة بعلامة مميزة وإشعار، عشان أميّز المهم.
-8. كمستخدم، عايز أعمل حساب بإيميل وباسورد، عشان أخزّن تفضيلاتي ومتابعاتي.
-9. كمستخدم جديد، عايز أوثّق بريدي بلينك، عشان حسابي يبقى حقيقي.
-10. كمستخدم، عايز أتابع/ألغي متابعة مصدر بزر واحد.
-11. كمستخدم، عايز فييد مخصص "أخباري" بأخبار المصادر اللي بتابعها.
-12. كمستخدم، عايز أحفظ مقال لأقراه لاحقًا.
-13. كقارئ، عايز أبحث في الأخبار بالعربي (مع تطبيع الهمزات والتشكيل).
-14. كمستخدم، عايز أختار إشعارات "العاجل فقط" أو "كل الأخبار" وأقفلها.
-15. كقارئ، عايز واجهة عربي RTL كاملة + دارك مود.
+An Arabic (RTL) mobile app called «رئيس التحرير» ("Editor-in-Chief") that collects news
+from Arabic and Egyptian outlets (RSS + Google News RSS) and shows it in a feed
+balanced across sources, with categories, trending, search and same-story grouping.
+Accounts add followed sources, a personal feed, saved articles, reactions and keyword
+alerts. Articles open in a native reader built from the publisher's page, with an
+ad-cleaned in-app browser as the fallback. A football section carries fixtures, live
+scores, tables and per-match alerts. A twice-daily AI digest summarises the most
+important stories. Push goes through Firebase Cloud Messaging directly.
 
-## Implementation Decisions
+## User stories
 
-- **Monorepo (pnpm workspaces)**: `apps/mobile` (Expo SDK 58 + expo-router + TypeScript، RTL إجباري) + `apps/server` (Node 22 + TypeScript + Hono + fast-xml-parser).
-- **التخزين**: ملفات JSON على القرص تحت `DATA_DIR` (افتراضي `/data`) — `news.json`, `users.json`, `follows.json`, `saved.json`, `push-tokens.json`, `verify-tokens.json`. **مفيش SQLite ومفيش Supabase.** السبب: صفر تبعيات إضافية والنسخ الاحتياطي مجرد نسخة ملفات. التفاصيل في `docs/adr/0002`.
-- **Article schema**: `id, title, summary, imageUrl, url, sourceId, sourceName, category, country, publishedAt, isBreaking`.
-- **الجمع (ingestion)**: RSS مباشر + Google News RSS بفلتر `site:` — من السيرفر بس، تحديث كل 10 دقائق، إزالة تكرار بالـ URL. **ممنوع سكرابينج المقال الكامل** (عنوان + مقتطف + صورة + لينك فقط). راجع `docs/adr/0001`.
-- **الفييد**: `GET /api/feed` بيعمل interleave بين المصادر (كل مصدر بياخد دوره) عشان مصدر واحد عالي النشر ما يبلعش الصفحة الأولى. راجع `apps/server/src/balance.ts`.
-- **كشف العاجل**: تسمية صريحة في العنوان (`عاجل |`, `عاجل:`, `عاجل..`, `- عاجل -`, 🔴/🚨, BREAKING) أو كارثة مع ضحايا وعدد ≥ 3. استبعاد صريح للبيانات الصحفية والروتين والتحليلات والرياضة. راجع `docs/adr/0005` و`apps/server/src/categorize.ts`.
-- **المصادقة**: JWT مخصّص موقّع بـ HMAC-SHA256 على مفتاح `AUTH_SECRET` (توكن 30 يوم في `Authorization: Bearer`)، الباسورد مشفّر بـ scrypt مع salt لكل مستخدم. التوكن بيتخزن في التطبيق في `expo-secure-store`. **مفيش Supabase ومفيش OAuth.** التفاصيل في `docs/adr/0002` و`docs/AUTH_DB_REC.md`.
-- **توثيق البريد**: لينك في إيميل عبر Resend (المرسل `no-reply@nileorbit.com`). التوكن 32 بايت عشوائي، بيتخزن **هاش SHA-256 بس**، استخدام واحد، صلاحية 24 ساعة، وإعادة الإرسال 60 ثانية cooldown و5 مرات/يوم. المستخدم غير الموثّق يتصفح عادي، لكن كل إندبوينت مربوط بالحساب بيرجع **403 `EMAIL_NOT_VERIFIED`**. راجع `docs/adr/0006`.
-- **الإشعارات**: FCM HTTP v1 مباشرة من السيرفر (مفيش خدمة Expo push). الجهاز بيسجّل توكن FCM الأصلي، والسيرفر بيوقّع JWT بحساب خدمة Firebase. قناتين على أندرويد: `breaking` (أهمية عالية) و`news`. بيتبعت بس للأخبار اللي اتنشرت خلال 15 دقيقة. راجع `docs/adr/0003` و`docs/PUSH-SETUP.md`.
-- **الاستضافة**: سيرفر على GCP e2-micro + Caddy للـ TLS على `news.nileorbit.com`، Docker Compose، والنشر تلقائي من GitHub Actions (`deploy.yml`) على كل push لـ `main` يلمس مسارات السيرفر.
-- **بناء الأندرويد**: GitHub Actions بس (`build-android.yml`)، APK لـ `arm64-v8a`، سقف 30 ميجا، بينزل كـ GitHub Release باسم `apk-<n>`. **ممنوع أي بناء محلي أو EAS.** راجع `docs/adr/0004`.
-- **فتح المقال**: WebView جوه التطبيق.
-- **الهوية**: اسم "رئيس التحرير"، تصميم sage/glassmorphism (كروت متراكبة، شريط سفلي عائم كبسولي)، خط Cairo، توكنز دارك مود. راجع `docs/VISUAL-DIRECTION.md`.
+1. As a reader, I want a briefing from trusted sources in one place, to save time.
+2. As a reader, I want to see the source and publication time on every item, so I can
+   trust it and judge how fresh it is.
+3. As a reader, I want to read the full article inside the app, for a smooth
+   experience, and to hear it read aloud.
+4. As a reader, I want to browse by category (Egypt, economy, sport, health,
+   technology, misc).
+5. As a reader, I want to see what is trending.
+6. As a reader, I want a source page with all of that source's news.
+7. As a reader, I want breaking news marked clearly and pushed to me.
+8. As a user, I want an account with email and password, to keep my preferences.
+9. As a new user, I want to verify my email with a link, so my account is real.
+10. As a user, I want to follow or unfollow a source with one button.
+11. As a user, I want a personal feed of the sources I follow.
+12. As a user, I want to save an article to read later.
+13. As a reader, I want to search the news in Arabic (normalising hamza forms and
+    diacritics).
+14. As a user, I want to choose "breaking only" or "all news" notifications, or none.
+15. As a reader, I want a fully Arabic RTL interface with dark mode.
+16. As a user, I want to follow keywords (with optional alerts) and mute keywords or
+    sources.
+17. As a fan, I want today's matches, live scores, tables, and pages per team and
+    competition, and to follow teams, leagues or one match for live alerts.
+18. As a reader, I want a short digest of the day's most important stories twice a
+    day, filtered by the topics I choose.
+19. As a user, I want to delete my account and all my data, in the app or on the web.
 
-## API (الواقع الفعلي)
-عام: `GET /api/feed` · `/api/sources` · `/api/sources/:id/articles` · `/api/categories` · `/api/trending` · `/api/articles/:id` · `/api/search?q=` · `GET /health`
+## Implementation decisions
 
-مصادقة: `POST /api/auth/register` · `POST /api/auth/login` · `GET /api/auth/me` · `POST /api/auth/logout` · `POST /api/auth/resend-verification` · `GET /verify?token=`
+- **Monorepo (pnpm 9 workspaces):** `apps/mobile` (Expo SDK 58 + expo-router +
+  TypeScript, forced RTL) and `apps/server` (Node >= 22.5 + TypeScript + Hono +
+  fast-xml-parser). One server process; every timer is in-process.
+- **Storage:** under `DATA_DIR` (default `/data`).
+  - Articles: SQLite `news.db` through the built-in `node:sqlite` (PR #65), 60-day
+    retention that keeps saved and reacted rows (`ARTICLE_RETENTION_DAYS`, `0` turns it
+    off). `NEWS_STORE=json` keeps the old `news.json`; tests default to JSON.
+  - Everything else is JSON, loaded into memory and rewritten on change: `users.json`,
+    `follows.json`, `saved.json`, `reactions.json`, `keywords.json`,
+    `push-tokens.json`, `verify-tokens.json`, `team-follows.json`,
+    `match-watches.json`, `digests.json`, `analytics.json`, `deletions.json`. No
+    Supabase. See `docs/adr/0002`.
+  - Secrets are files in `DATA_DIR/secrets` (FCM service account, Resend key, Command
+    Code key, admin password hash, relay key), each path overridable by a `*_FILE`
+    environment variable.
+- **Article schema:** `id, title, summary, imageUrl, url, sourceId, sourceName,
+  category, country, publishedAt, isBreaking`. API responses add `sourceColor`,
+  `reactions` and `myReaction`.
+- **Ingestion:** direct RSS + Google News RSS with a `site:` filter, server-side only.
+  The ticker runs every 10 minutes; each source has its own interval (10, 30 or 60
+  minutes) chosen from its measured volume. Duplicates are removed by URL. Feeds never
+  block a request: `/api/feed` serves what is stored and refreshes in the background,
+  one refresh at a time. See `docs/adr/0001` and `docs/SOURCES.md`.
+- **Pictures:** after each refresh, imageless stories get the publisher page's
+  `og:image` in the background (`imageEnrich.ts`); cards with no picture show the
+  outlet's icon and colour (`sourceIcons.ts`).
+- **Feed:** `GET /api/feed` interleaves sources so one high-volume outlet cannot fill
+  the first page (`balance.ts`). `?grouped=1` collapses same-story clusters into one
+  row («من N مصادر», `cluster.ts`, `groupedFeed.ts`).
+- **Breaking detection:** an explicit label in the title (`عاجل |`, `عاجل:`, `عاجل..`,
+  `- عاجل -`, 🔴/🚨, BREAKING) or a catastrophe with casualties and a stated toll of at
+  least 3. Press releases, routine coverage, analysis and sport are excluded. Only
+  sources marked `breaking: true` can flag (11 of 29). Before a push, an AI second
+  opinion can veto a candidate that is not an event (`breakingAi.ts`; the rule stands
+  if the model is unreachable). See `docs/adr/0005` and `categorize.ts`.
+- **Authentication:** a custom token signed with HMAC-SHA256 on `AUTH_SECRET` (30 days,
+  `Authorization: Bearer`), passwords hashed with scrypt and a per-user salt. The app
+  keeps the token in `expo-secure-store`. No Supabase, no OAuth. See `docs/adr/0002`.
+- **Email verification:** a link sent through Resend (from `no-reply@nileorbit.com`).
+  The token is 32 random bytes, stored only as a SHA-256 hash, single use, valid 24
+  hours; resending has a 60-second cooldown and 5 per day. An unverified user can
+  browse, but every account-bound endpoint returns **403 `EMAIL_NOT_VERIFIED`**. See
+  `docs/adr/0006`.
+- **Push:** FCM HTTP v1 straight from the server (no Expo push). The device registers
+  its native FCM token; the server signs a JWT with the Firebase service account.
+  Android channels: `breaking` (high importance), `news`, `digest` and `football`.
+  News pushes only go out for articles first seen in this refresh and published
+  within the last 90 minutes, never on the first refresh after boot, and one story is
+  not pushed twice within 3 hours. See `docs/adr/0003` and `docs/PUSH-SETUP.md`.
+- **Reader mode:** the server extracts the article with Mozilla Readability
+  (`articleText.ts`, `reader.ts`, in a worker thread) and the app renders it natively.
+  When that fails it falls back to the publisher page in the in-app WebView, with
+  ads and trackers removed (`cleanPage.ts`, `adHosts.ts`). A bot-check page is never
+  shown as the article. Read-aloud uses Android's own text-to-speech in Arabic.
+- **Football:** Yallakora and FilGoal are scraped (their robots.txt allows it) and
+  merged into one row per fixture (`mergeDay`, `clubAliases.ts`); ESPN is the fallback
+  and the only source of an honest live clock. The poll runs every minute. Alerts go
+  to followers of a team or league on real transitions only (kick-off, goal, full
+  time), and "follow this match" sends every event (goals, cards, substitutions,
+  half-time) read from the match pages. Crests are cached on our server, never
+  hotlinked. Unknown competitions get `other:<name>` ids with a fixtures-only page.
+- **Hosting:** a self-hosted Linux box behind a Cloudflare Tunnel at
+  `news.nileorbit.com`, processes run by pm2. Publishers the host cannot reach are
+  fetched through a Cloudflare Worker (`fetchRelay.ts`, `deploy/relay-worker.js`).
+  Deploys are automatic from GitHub Actions (`deploy.yml`) on every push to `main`
+  that touches the server, with rollback on a failed health check. See
+  `deploy/phone/README.md`. The Docker + Caddy setup for Google Cloud remains as a
+  fallback (`deploy/gcp/README.md`).
+- **Android build:** GitHub Actions only (`build-android.yml`), APK for `arm64-v8a`,
+  30 MB cap, published as a GitHub Release `apk-<n>`. **No local or EAS builds.** See
+  `docs/adr/0004`.
+- **Identity:** the name «رئيس التحرير», a sage/glass look (floating capsule tab bar),
+  the Cairo font, and dark-mode tokens. The approved design preview wins over every
+  other description; `docs/VISUAL-DIRECTION.md` is the original brief.
 
-محمي بالتوكن، ومحتاج توثيق بريد: `GET/PUT/DELETE /api/follows[/:sourceId]` · `GET /api/feed/following` · `GET /api/saved` · `GET/PUT/DELETE /api/saved/:articleId` · `POST/DELETE /api/push/register` · `GET/PUT /api/push/preferences`
+## API (as built)
 
-## Testing Decisions
-- الاختبارات تختبر السلوك الخارجي مش التفاصيل الداخلية.
-- السيرفر: vitest — بارسر/موحّد RSS، كشف العاجل، توازن الفييد، توثيق البريد، دفع FCM، ومصادقة. منها integration test إن `GET /api/feed` بيرجع أخبار صالحة (شكل Article كامل) من أكتر من مصدر: `apps/server/src/__tests__/feed.test.ts`.
-- الموبايل: **component tests حقيقية** بـ jest-expo + @testing-library/react-native لكارت الخبر (`__tests__/FeedCard.test.tsx`) وحالات زر المتابعة والبوابة (`__tests__/FollowButton.test.tsx`)، بالإضافة لفحوصات node scripts للسلوك اللي مش rendering (السحب، التحميل المسبق، الإشعارات، الكيبورد، شاشة الحساب، التوثيق) في `apps/mobile/scripts/check-*.mjs`.
-- التشغيل: `pnpm --filter @news/mobile test` بيشغّل الفحوصات كلها + jest. `pnpm --filter @news/server test` لـ vitest.
-- الأسلوب: TDD red-green-refactor عند الـ seams (الباكرسر + إندبوينتس الفييد).
+Public: `GET /api/feed[?grouped=1]` · `/api/sources` · `/api/sources/:id/articles` ·
+`/api/sources/:id/icon` · `/api/categories` · `/api/trending` · `/api/articles/:id` ·
+`/api/articles/:id/reactions` · `/api/search?q=` · `GET /health`
 
-## Out of Scope
-- تعليقات/تفاعل اجتماعي
-- إعلانات/تحقيق دخل
-- دول تانية (مصر الأول بس)
-- تخزين/أرشفة المقال الكامل
-- النشر للمتاجر (Play/TestFlight) — التوزيع حاليًا APK على GitHub Releases
-- نسخة iOS (الكود بيتبني لـ iOS لكن مفيش تسليم)
+Reader: `GET /api/articles/:id/reader` · `GET /api/articles/reader` ·
+`GET /api/articles/clean` · `POST /api/articles/:id/warm`
 
-## الخلاصة اليومية (الفعلي)
-- **التوقيت:** الساعة ٠٩:٠٠ و١٨:٠٠ بتوقيت القاهرة، من داخل السيرفر نفسه (مؤقّت كل دقيقة، مرة واحدة لكل فترة). إعادة تشغيل السيرفر مش بتعيد البناء.
-- **الخطوات:** اختيار ~٣٠ خبر (العاجل أولًا ثم الأحدث، بحد أقصى ٤ لكل مصدر) ← جلب نص المقال الكامل ← نداء واحد للنموذج لكل خبر (مش لكل مستخدم) ← تخزين الملخص والتصنيف وسبب الأهمية.
-- **النموذج:** `z-ai/glm-5.3-flash` عبر Command Code، ومع كل طلب `x-cmd-zdr: 1`. التكلفة ~٠٫٥٤–١٫٠٨ دولار شهريًا، ثابتة مع عدد المستخدمين.
-- **للمستخدم:** `GET /api/digest` (مفلتر بمواضيعه)، `GET/PUT /api/digest/topics`، وشاشة «الخلاصة» + اختيار المواضيع (رياضة مقفولة افتراضيًا) + مفتاح إشعارات مستقل.
-- **الفشل:** لو النموذج وقع، بتفضل الخلاصة السابقة بوقتها وبيتسجل الخطأ؛ شاشة فاضية مستحيل. ومن غير نص كامل، الملخص بيتعلّم «ملخص من المقتطف».
+Football: `GET /api/football/matches` · `/matches/:id` · `/live-status` ·
+`/standings` · `/competitions` · `/competitions/:id` · `/teams/:name` ·
+`/follow-catalog` · `/logo/:key`
 
-## الخصوصية والبيانات (الفعلي)
-- **صفحة عامة:** `GET /privacy` — سياسة خصوصية عربية RTL، ونسخة إنجليزية على `/privacy?lang=en` مع رابط تبديل اللغة. الصفحة **قابلة للفهرسة** (بدون noindex) لأن Google Play بتحتاج رابط عام للسياسة؛ عكس صفحات `/admin/*`.
-- **من التطبيق:** رابط «سياسة الخصوصية» في «حسابي» (مسجّل داخل وخارج)، وأسفل زر «إنشاء الحساب» في التسجيل (سطر الموافقة)، وشاشة تأكيد حذف الحساب. بيفتح في الـ WebView الداخلي (`/webview`). ومربوط كمان من `/delete-account` وذيل رسالة توثيق البريد.
-- **جرد البيانات الكامل** — كل صف متحقَّق من الكود: `docs/PRIVACY-DATA-MAP.md`. أهمها: مفيش إعلانات ولا معرّف إعلانات ولا أدوات تحليلات من طرف تالت؛ التحليلات كلها سيرفر-سايد ومجمّعة (ADR 0007)؛ معرّف التثبيت العشوائي بيتحوّل لهاش بملح بيتغير كل يوم والخام مش بيتخزن؛ الحذف فوري وبيشيل كل بيانات الحساب.
-- **التواصل:** privacy@nileorbit.com (مذكور في سجل DMARC للدومين).
+Digest: `GET /api/digest` · `GET /api/digest/topics` (`PUT` with a session)
 
-## Further Notes
-- قائمة المصادر: `docs/SOURCES.md`. المعجم: `GLOSSARY.md`. القرارات المعمارية: `docs/adr/`. إعداد الدفع: `docs/PUSH-SETUP.md`.
-- الـ seam الأساسي بين الطبقات: الـ REST API بتاع السيرفر (السيرفر والتطبيق لا يلتقيان إلا عبره).
+Analytics beacons: `POST /api/events/open` · `POST /api/events/share` ·
+`GET /api/events/ping`
+
+Auth: `POST /api/auth/register` · `POST /api/auth/login` · `GET /api/auth/me` ·
+`POST /api/auth/logout` · `POST /api/auth/resend-verification` ·
+`DELETE /api/auth/account` · `GET /verify?token=`
+
+Signed in and verified: `GET /api/follows` · `PUT/DELETE /api/follows/:sourceId` ·
+`GET /api/feed/following` · `GET /api/saved` · `GET/PUT/DELETE /api/saved/:articleId` ·
+`PUT/DELETE /api/articles/:id/reaction` · `POST /api/keywords` ·
+`DELETE /api/keywords/:keyword` · `PUT /api/keywords/:keyword/notify` ·
+`POST/DELETE /api/mutes` · `GET /api/preferences` · `POST/DELETE /api/push/register` ·
+`GET/PUT /api/push/preferences` · `GET/PUT /api/football/follows` ·
+`DELETE /api/football/follows/:team` · `PUT /api/football/follows/:team/notify` ·
+`GET/PUT /api/football/league-follows` (plus `DELETE` and `/notify` per competition) ·
+`GET/PUT/DELETE /api/football/competition-order` ·
+`GET/PUT /api/football/match-watches` · `DELETE /api/football/match-watches/:matchId`
+
+Web pages: `GET /privacy[?lang=en]` · `GET /delete-account` +
+`POST /api/delete-account` · `GET /robots.txt`
+
+Admin (Basic auth, noindex): `/admin/stats[.csv]` · `/admin/reactions[.csv]` ·
+`POST /api/digest/build`
+
+## Testing decisions
+
+- Tests check external behaviour, not internals.
+- Server: vitest — RSS parsing and normalisation, breaking detection, feed balance,
+  clustering, email verification, FCM push, auth, football merging, reader
+  extraction and more. One integration test checks that `GET /api/feed` returns valid
+  articles (full `Article` shape) from several sources:
+  `apps/server/src/__tests__/feed.test.ts`.
+- Mobile: real component tests with jest-expo + @testing-library/react-native for the
+  feed card (`__tests__/FeedCard.test.tsx`) and the follow button and gate states
+  (`__tests__/FollowButton.test.tsx`), plus node-script checks for behaviour that is not
+  rendering (swipe, preload, notifications, keyboard, account screen, verification) in
+  `apps/mobile/scripts/check-*.mjs`.
+- Running: `pnpm --filter @news/mobile test` runs all checks plus jest;
+  `pnpm --filter @news/server test` runs vitest.
+- Style: TDD red-green-refactor at the seams (the parser and the feed endpoints).
+
+## Out of scope
+
+- Comments and social interaction (reactions are the only social feature).
+- Ads and monetisation.
+- Other countries as a primary market (Egypt first).
+- Storing or archiving full articles.
+- Store publishing (Play / TestFlight) for now: distribution is an APK on GitHub
+  Releases.
+- An iOS release (the code builds for iOS, but nothing is shipped).
+
+## Daily digest (as built)
+
+- **Timing:** 09:00 and 18:00 Cairo time, from inside the server (a one-minute ticker,
+  once per slot). A restart does not rebuild a slot that already exists.
+- **Steps:** pick ~30 stories (breaking first, then newest, at most 4 per source) →
+  fetch each article's full text → group duplicates on the text (ADR 0008) → one model
+  call per story group (not per user) → store the summary, topic and why it matters.
+- **Model:** `z-ai/glm-5.3-flash` through Command Code, with `x-cmd-zdr: 1` on every
+  request (`DIGEST_AI_MODEL`, `DIGEST_AI_BASE` override). Cost is roughly $0.54–1.08 a
+  month and does not grow with users.
+- **For the user:** `GET /api/digest` (filtered by their topics),
+  `GET/PUT /api/digest/topics`, the «الخلاصة» screen with topic choice (sport off by
+  default) and its own notification switch.
+- **Failure:** if the model fails, the previous digest stays with its own time and the
+  error is logged; an empty screen cannot happen. Without full text, a summary is
+  labelled «ملخص من المقتطف» ("summary from the snippet").
+
+## Privacy and data (as built)
+
+- **Public page:** `GET /privacy` — an Arabic RTL privacy policy, with an English
+  version at `/privacy?lang=en` and a language switch. The page **is indexable** (no
+  noindex) because Google Play needs a public policy URL; `/admin/*` pages are not.
+- **In the app:** a first-run privacy notice, shown once; a «سياسة الخصوصية» link in
+  «حسابي» (signed in or out), under the «إنشاء الحساب» button on sign-up (the consent
+  line) and on the delete-account confirmation. It opens in the in-app WebView
+  (`/webview`). It is also linked from `/delete-account` and the footer of the
+  verification email.
+- **Full data inventory**, every row checked against the code:
+  `docs/PRIVACY-DATA-MAP.md`. In short: no ads, no advertising id, no third-party
+  analytics; analytics are server-side aggregates only (ADR 0007); the random install
+  id is hashed with a salt that rotates daily and the raw id is never stored; deletion
+  is immediate and removes all account data.
+- **Contact:** privacy@nileorbit.com (named in the domain's DMARC record).
+
+## Further notes
+
+- Sources: `docs/SOURCES.md`. Glossary: `GLOSSARY.md`. Architecture decisions:
+  `docs/adr/`. Push setup: `docs/PUSH-SETUP.md`. Production host:
+  `deploy/phone/README.md`.
+- The main seam between the layers is the server's REST API: the server and the app
+  meet only through it.

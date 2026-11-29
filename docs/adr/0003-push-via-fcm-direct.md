@@ -1,5 +1,11 @@
 # 0003 — Push via FCM HTTP v1 directly, not the Expo push service
 
+> **Status (2026-11-29): accepted, amended.** The age gate is now **90 minutes**,
+> not 15 (#76/#77): Google News surfaces items 20-135+ minutes late, so 15 minutes
+> dropped most breaking alerts. Two more channels exist, `digest` and `football`.
+> The service-account key lives in `DATA_DIR/secrets` on whichever host runs the
+> server; see `docs/PUSH-SETUP.md`.
+
 ## Context
 The first implementation used the Expo push service: a device registered an Expo
 push token and the server posted to `exp.host`. It never worked on the user's
@@ -23,7 +29,7 @@ Talk to Firebase Cloud Messaging directly:
 
 ## Consequences
 - No Expo account, no Expo push tokens; the delivery path is Google-only.
-- Only articles published in the last 15 minutes are sent, so a backfill or a
+- Only articles published in the last 15 minutes (90 since #77) are sent, so a backfill or a
   re-classification never notifies anyone (pinned by a vitest case).
 - Legacy `ExponentPushToken[...]` records are dropped on load and rejected at
   registration.

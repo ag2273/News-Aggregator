@@ -1,145 +1,196 @@
-# Visual Direction & Design Specification (التوجيه البصري والمواصفات التصميمية)
+# Visual Direction & Design Specification
 
-> **وثيقة التوجيه البصري الصارمة لتطبيق الأخبار (React Native / Expo)**  
-> مطابقة حرفية وتفصيلية لشاشات المرجع المرفقة (`1000164105.jpg` و `1000164106.jpg`).  
-> هذه الوثيقة مخصصة لمطور الواجهات (Bolt) للتنفيذ المباشر بالبكسل والتنسيقات الجاهزة (Pixel-Close React Native Styles).
+> **Historical design brief.** This is the original visual brief the app was first
+> styled from. It is superseded by the **approved design preview files** wherever they
+> differ (standing rule 1 in [`PROJECT-STATUS.md`](PROJECT-STATUS.md)). Some of what it
+> asks for was later dropped on purpose: the made-up engagement numbers (825 likes, 200
+> comments, 900 views, "10k liked") break the "no fabricated numbers" rule, so the app
+> has no comment or view counts; real emoji reactions took the place of likes. The
+> reader it describes
+> now exists in a different form (server-side extraction, see `docs/SPEC.md`).
 
----
-
-## ١. تحليل وتفكيك الشاشات المرجعية (Literal Reference Breakdown)
-
-### أ) الشاشة الأولى: الشاشة الرئيسية (`1000164105.jpg`)
-1. **الخلفية (Background)**:
-   - ليست لوناً مصمتاً بل **تدرج لوني عمودي ناعم (Vertical Linear Gradient)**.
-   - البداية من الأعلى: أخضر مريمي/نعناعي فاتح ناعم جداً (`#E4EFE7` إلى `#D2E5D8`).
-   - المنتصف: أخضر باستيل هادئ ناصع (`#EAF3ED`).
-   - الأسفل: أخضر مريمي متوسط يمنح عمقاً خلف الكبسولة العائمة (`#95BEA4` إلى `#85B295`).
-2. **شريط الحالة والرأس (Header)**:
-   - أقصى اليمين (RTL): التاريخ بخط رمادي فاتح رفيع `May, 10 2025` (حجم 13px، لون `#64748B`) وأسفله مباشرة العنوان الرئيسي العريض `رئيس التحرير` (حجم 26px، وزن `Cairo_800ExtraBold`، لون `#0F172A`).
-   - أقصى اليسار: زران دائريان أبيضان عائمان (`width: 44, height: 44, borderRadius: 22`، خلفية `#FFFFFF` مع ظل ناعم خفيف `shadowOpacity: 0.06, elevation: 2`)؛ الأول للبحث 🔍 والثاني للإشعارات 🔔.
-3. **كبسولات التصنيفات (Category Filter Pills)**:
-   - صف أفقي تمريري (Horizontal Scroll).
-   - الكبسولة النشطة: خلفية سوداء داكنة مصمتة (`#000000` أو `#0F172A`)، نص أبيض عريض (`#FFFFFF`، حجم 13px، حشوة `paddingHorizontal: 20, paddingVertical: 10`، تدوير `borderRadius: 20`).
-   - الكبسولات غير النشطة: خلفية بيضاء نقية أو شبه شفافة عائمة بدون إطار خارجي (`backgroundColor: '#FFFFFF'` أو `rgba(255,255,255,0.85)`، لون النص `#475569`، بدون `borderWidth`).
-4. **عنوان القسم (Section Header)**:
-   - عنوان القسم `Popular News` / `الأكثر قراءة الآن` بخط عريض (حجم 18px، لون `#0F172A`) يقابله على الطرف الآخر رابط `See All` / `عرض الكل` بخط رمادي ناعم (حجم 13px، لون `#64748B`).
-5. **مجموعة الكروت المتراكبة (Tinder / Stacked Deck Cards)**:
-   - ليست قائمة عمودية عادية؛ بل ثلاث بطاقات متراكبة في مكانها تبرز حواف البطاقات الخلفية في الأعلى:
-     - البطاقة الثالثة (العميقة): يظهر الجزء العلوي منها بشعار CNN الأحمر.
-     - البطاقة الثانية: يظهر الجزء العلوي منها بشعار Al Jazeera / الجزيرة.
-     - البطاقة الأولى (الأمامية البارزة):
-       - خلفية بيضاء نقية (`#FFFFFF`) بزوايا دائرية فائقة النعومة (`borderRadius: 28`) مع حشوة داخلية `padding: 16` وظل عائم عميق (`shadowOpacity: 0.08, shadowRadius: 20, elevation: 4`).
-       - **ترويسة المصدر**: صورة دائرية للمصدر (`36×36px, borderRadius: 18`) + اسم المصدر مع شارة التوثيق الزرقاء (`✓` بلون `#2563EB`) + توقيت النشر النسبي (`2 hours ago` بالرمادي `#64748B`) + زر قائمة النقاط الثلاث `...` في دائرة بيضاء أو رمادية خفيفة على الطرف المقابل.
-       - **العنوان**: خط عريض من سطرين (`fontSize: 17, lineHeight: 25`) ينتهي برمز النار التعبيري `🔥`.
-       - **الصورة الكبيرة**: مستطيل كامل العرض داخل الكارت (`height: 190-200px, borderRadius: 20`) يملأ الكارت بعرضه الداخلي.
-       - **شريط التفاعل السفلي (Engagement Bar)**:
-         - أيقونة الإعجاب ❤️ + الرقم (`825`).
-         - أيقونة التعليقات 💬 + الرقم (`200`).
-         - أيقونة المشاهدات 👁️ + الرقم (`900`).
-         - زر المشاركة الدائري ↗️ / 🔗 في أقصى الطرف الآخر.
-6. **شريط الملاحة السفلي العائم (Floating Capsule Dock)**:
-   - كبسولة عائمة بيضاء منفصلة تماماً عن حواف الشاشة: عرض `~290-310px`، ارتفاع `~62px`، تدوير بيضاوي كامل (`borderRadius: 31`)، تطفو على مسافة `~20px` أعلى مؤشر الشاشة السفلي، مع ظل ناعم كثيف.
-   - تحتوي على 4 أيقونات متساوية التوزيع:
-     1. **الرئيسية (Home)**: زر دائري مميز بهالة متوهجة وتدرج أخضر ناصع (`#34D399` إلى `#10B981`) مع أيقونة منزل بلون أخضر غامق (`#064E3B`).
-     2. **الفيديو / الوسائط (Video Cam)**: أيقونة كاميرا فيديو (`videocam-outline` أو `play-circle-outline`) باللون الرمادي، وليست شعلة نار!
-     3. **المحفوظات (Bookmarks)**: أيقونة إشارة مرجعية (`bookmark-outline`).
-     4. **الملف الشخصي (Profile)**: أيقونة مستخدم (`person-outline`).
+> **Strict visual direction for the news app (React Native / Expo).**
+> A literal, detailed match of the attached reference screens (`1000164105.jpg` and
+> `1000164106.jpg`).
+> Written for the UI developer (Bolt) to implement directly, pixel-close, with
+> ready-made React Native styles.
 
 ---
 
-### ب) الشاشة الثانية: فييد القائمة وتفاصيل الخبر (`1000164106.jpg`)
+## 1. Literal breakdown of the reference screens
 
-#### ١. فييد القائمة (الجانب الأيسر من الصورة المرجعية - News Feed)
-- **الهيدر**: زر رجوع دائري `<` في الطرف الأيمن/الأيسر، عنوان الشاشة في الوسط `News` / `الأخبار` بخط عريض 18px، وزر قائمة ثلاث نقاط `...` دائري في الطرف المقابل.
-- **كروت الأخبار المستقلة (Stacked Vertical Feed Cards)**:
-  - كل خبر يمثل كارت أبيض عريض ومستقل (`borderRadius: 24-26, padding: 16, marginBottom: 16`) بنفس التركيبة الرأسية للكارت الرئيسي:
-    - صف الناشر في الأعلى: لوجو دائري + اسم المصدر + شارة التوثيق الزرقاء + توقيت النشر النسبي + زر النقاط الثلاث.
-    - العنوان في المنتصف في سطرين بخط عريض داكن ينتهي بـ `🔥`.
-    - صورة الخبر الكبيرة بالعرض الكامل للبطاقة مع زوايا دائرية (`height: 170-190px, borderRadius: 18`).
-  - **تنبيه صارم**: لا توجد في المرجع كروت مضغوطة أفقياً (نص يمين وصورة صغيرة يسار)؛ جميع الكروت في المرجع كروت رأسية كاملة العرض!
+### A) Screen one: the home screen (`1000164105.jpg`)
 
-#### ٢. شاشة قراءة تفاصيل الخبر (الجانب الأيمن من الصورة المرجعية - Native Article Reader)
-- **ليست WebView خارجي!** بل قارئ أصلي مخصص (Native Custom Reader):
-- **النصف العلوي (Hero Image Section)**:
-  - صورة الخبر الرئيسية ملء الشاشة تماماً (Edge-to-Edge) تمتد بارتفاع `~42-45%` من الشاشة.
-  - أزرار عائمة شفافة (Frosted Glass / Translucent):
-    - زر رجوع دائري شبه شفاف `<` بأعلى اليمين/اليسار.
-    - عنوان القسم في المنتصف `Popular News` بخط أبيض ناصع مع نقاط مؤشر الصور (Pagination Dots).
-    - زر ثلاث نقاط دائري شبه شفاف `...` على الطرف الآخر.
-- **النصف السفلي (Curved Bottom Sheet Card)**:
-  - بطاقة بيضاء بنهايات دائرية كبيرة في الأعلى (`backgroundColor: '#FFFFFF', borderTopLeftRadius: 36, borderTopRightRadius: 36`).
-  - تتراكب وتصعد فوق الجزء السفلي من الصورة بحوالي `~24px`.
-  - محتويات البطاقة من الأعلى للأسفل:
-    1. **صف المصدر**: لوجو المصدر دائري (مثل CNN) + اسم المصدر مع شارة التوثيق الزرقاء + توقيت النشر النسبي (`2 hours ago`) + زر مشاركة دائري على الطرف الآخر.
-    2. **العنوان الرئيسي العريض**: خط كبير عريض بحجم `22px` وارتفاع سطر `30px` ينتهي برمز تعبيري `🔥`.
-    3. **تاريخ ووقت النشر الدقيق**: سطر رمادي ناعم `10 May 2025, 01 pm` (حجم 13px، لون `#64748B`).
-    4. **شريط بيانات الكاتب والإعجاب (Metadata Row)**:
-       - اسم الكاتب (مثال: `By Daniel Carter` أو `بقلم دانييل كارتر`).
-       - اسم المؤسسة (`BBC News`).
-       - شارة التفاعل: رمز الإعجاب مع العداد (`👍 10k liked` أو `❤️ 10k`).
-    5. **نص الخبر الصحفي (Editorial Body Paragraphs)**:
-       - خط قراءة عربي أنيق (`Cairo_400Regular` بحجم 16px مع `lineHeight: 28px` ولون فحم ناعم `#334155`).
-       - حواشي وتنسيق صحفي مريح للعين مع مسافات بين الفقرات.
+1. **Background**:
+   - Not a flat colour but a **soft vertical linear gradient**.
+   - Top: a very soft light sage/mint green (`#E4EFE7` to `#D2E5D8`).
+   - Middle: a calm, bright pastel green (`#EAF3ED`).
+   - Bottom: a medium sage green that gives depth behind the floating dock
+     (`#95BEA4` to `#85B295`).
+2. **Status bar and header**:
+   - Far right (RTL): the date in thin light grey, `May, 10 2025` (13px, `#64748B`), and
+     directly under it the bold main title «رئيس التحرير» (26px, `Cairo_800ExtraBold`,
+     `#0F172A`).
+   - Far left: two floating white round buttons (`width: 44, height: 44,
+     borderRadius: 22`, background `#FFFFFF` with a light soft shadow
+     `shadowOpacity: 0.06, elevation: 2`): the first for search 🔍, the second for
+     notifications 🔔.
+3. **Category filter pills**:
+   - A horizontally scrolling row.
+   - Active pill: solid dark black background (`#000000` or `#0F172A`), bold white text
+     (`#FFFFFF`, 13px, `paddingHorizontal: 20, paddingVertical: 10`,
+     `borderRadius: 20`).
+   - Inactive pills: pure white or slightly translucent floating background with no
+     outer border (`backgroundColor: '#FFFFFF'` or `rgba(255,255,255,0.85)`, text
+     `#475569`, no `borderWidth`).
+4. **Section header**:
+   - The section title `Popular News` / «الأكثر قراءة الآن» in bold (18px, `#0F172A`),
+     with a `See All` / «عرض الكل» link in soft grey on the other side (13px,
+     `#64748B`).
+5. **Stacked deck cards (Tinder-style)**:
+   - Not an ordinary vertical list, but three cards stacked in place, with the edges of
+     the back cards showing at the top:
+     - Third (deepest) card: its top shows the red CNN logo.
+     - Second card: its top shows the Al Jazeera logo.
+     - First (front) card:
+       - Pure white background (`#FFFFFF`) with very soft rounded corners
+         (`borderRadius: 28`), inner `padding: 16`, and a deep floating shadow
+         (`shadowOpacity: 0.08, shadowRadius: 20, elevation: 4`).
+       - **Source header**: a round source image (`36×36px, borderRadius: 18`) + the
+         source name with a blue verified badge (`✓` in `#2563EB`) + relative time
+         (`2 hours ago` in grey `#64748B`) + a three-dot `...` menu button in a white or
+         light grey circle on the opposite side.
+       - **Title**: two bold lines (`fontSize: 17, lineHeight: 25`) ending with the fire
+         emoji `🔥`.
+       - **Large image**: a full-width rectangle inside the card (`height: 190-200px,
+         borderRadius: 20`) filling the card's inner width.
+       - **Engagement bar**:
+         - like icon ❤️ + number (`825`);
+         - comments icon 💬 + number (`200`);
+         - views icon 👁️ + number (`900`);
+         - a round share button ↗️ / 🔗 at the far end.
+6. **Floating capsule dock**:
+   - A white floating capsule fully separate from the screen edges: width
+     `~290-310px`, height `~62px`, fully rounded (`borderRadius: 31`), floating `~20px`
+     above the home indicator, with a dense soft shadow.
+   - Four evenly spaced icons:
+     1. **Home**: a distinct round button with a glowing halo and a bright green
+        gradient (`#34D399` to `#10B981`), with a dark green house icon (`#064E3B`).
+     2. **Video / media**: a video camera icon (`videocam-outline` or
+        `play-circle-outline`) in grey, not a flame!
+     3. **Bookmarks**: a bookmark icon (`bookmark-outline`).
+     4. **Profile**: a user icon (`person-outline`).
 
 ---
 
-## ٢. قائمة الفجوات الحالية في الكود مقارنة بالمرجع (Gap Analysis)
+### B) Screen two: the list feed and article detail (`1000164106.jpg`)
 
-| # | العنصر | الوضع الحالي في الكود (`apps/mobile`) | المطلوب للمطابقة الحرفية للمرجع | الملف المعني |
+#### 1. The list feed (left half of the reference image)
+
+- **Header**: a round back button `<` on one side, the screen title in the middle
+  `News` / «الأخبار» in bold 18px, and a round three-dot `...` button on the other side.
+- **Separate stacked vertical feed cards**:
+  - Each item is a wide, separate white card (`borderRadius: 24-26, padding: 16,
+    marginBottom: 16`) with the same vertical layout as the main card:
+    - publisher row at the top: round logo + source name + blue verified badge +
+      relative time + three-dot button;
+    - the title in the middle, two bold dark lines ending with `🔥`;
+    - a large full-width image with rounded corners (`height: 170-190px,
+      borderRadius: 18`).
+  - **Strict note**: the reference has no compact horizontal cards (text on the right,
+    small image on the left); every card in the reference is a full-width vertical card!
+
+#### 2. The article detail screen (right half of the reference image)
+
+- **Not an external WebView!** A native custom reader:
+- **Top half (hero image)**:
+  - The main article image edge to edge, about `~42-45%` of the screen height.
+  - Floating frosted/translucent buttons:
+    - a translucent round back button `<` at the top corner;
+    - the section title in the middle, `Popular News`, in bright white with image
+      pagination dots;
+    - a translucent round three-dot `...` button on the other side.
+- **Bottom half (curved bottom sheet card)**:
+  - A white card with large rounded top corners (`backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 36, borderTopRightRadius: 36`).
+  - It overlaps the bottom of the image by about `~24px`.
+  - Contents, top to bottom:
+    1. **Source row**: round source logo (for example CNN) + source name with the blue
+       verified badge + relative time (`2 hours ago`) + a round share button on the
+       other side.
+    2. **Bold headline**: large bold text, `22px` with a `30px` line height, ending with
+       the `🔥` emoji.
+    3. **Exact date and time**: a soft grey line, `10 May 2025, 01 pm` (13px,
+       `#64748B`).
+    4. **Author and likes row (metadata row)**:
+       - the author's name (for example `By Daniel Carter`, «بقلم دانييل كارتر» in
+         Arabic);
+       - the organisation (`BBC News`);
+       - the engagement badge: a like icon with a counter (`👍 10k liked` or `❤️ 10k`).
+    5. **Editorial body paragraphs**:
+       - an elegant Arabic reading font (`Cairo_400Regular`, 16px, `lineHeight: 28px`,
+         soft charcoal `#334155`);
+       - comfortable editorial margins and spacing between paragraphs.
+
+---
+
+## 2. Gap analysis: the code at the time versus the reference
+
+| # | Element | Code at the time (`apps/mobile`) | Needed to match the reference | Files |
 |---|---|---|---|---|
-| **١** | **خلفية التطبيق** | لون رمادي مصمت ثابت (`#F5F9F6`) على `SafeAreaView` | تدرج لوني عمودي ناعم (`#E4EFE7` إلى `#85B295`) باستخدام `expo-linear-gradient` | `colors.ts`, `index.tsx`, `trending.tsx` |
-| **٢** | **القسم الرئيسي بالهوم** | قائمة `FlatList` عادية تبدأ مباشرة بكروت صغيرة | مجموعة كروت متراكبة ثلاثية (Deck Stack) تظهر حواف كروت CNN والجزيرة خلف الكارت الأول | `app/index.tsx` |
-| **٣** | **تصميم كارت الخبر** | صف أفقي مضغوط (`flexDirection: 'row'`, صورة صغيرة 110×110) | كارت رأسي أبيض واسع: ناشر بالأعلى، عنوان مع `🔥`، صورة عريضة بارتفاع ~190px وزوايا 20px | `app/index.tsx`, `trending.tsx` |
-| **٤** | **شريط التفاعل بالكروت** | غير موجود نهائياً في الكروت الحالية | شريط سفلي داخل الكارت: إعجاب (825)، تعليق (200)، مشاهدات (900)، وزر مشاركة | `app/index.tsx`, `trending.tsx` |
-| **٥** | **ترويسة كارت الخبر** | مجرد اسم مصدر بلون أزرق وتوقيت بدون صور | لوجو المصدر دائري (36px)، شارة توثيق زرقاء `✓`، وقت نسبي، وزر `...` | `app/index.tsx`, `trending.tsx` |
-| **٦** | **شاشة المقال (`article.tsx`)** | مجرد `WebView` خارجي مع شريط أبيض بسيط | قارئ أصلي (Native Reader): صورة غلاف علوية بكامل العرض مع أزرار شفافة، ولوح سفلي مقوس (`borderRadius: 36`) للنص والمصادر | `app/article.tsx` |
-| **٧** | **كبسولة الملاحة السفلية** | الأيقونة الثانية شعلة نار (`flame-outline`)، والزر النشط دائرة خضراء مسطحة | الأيقونة الثانية كاميرا فيديو (`videocam-outline`)، والزر النشط هالة خضراء متوهجة ذات تدرج | `app/index.tsx`, `constants/colors.ts` |
-| **٨** | **كبسولات التصنيفات** | إطار رمادي واضح `borderWidth: 1` في الكبسولات غير النشطة | كبسولات بيضاء عائمة نقية بدون إطار خارجي (`borderWidth: 0`)، والنشطة سوداء فاحمة | `app/index.tsx` |
-| **٩** | **ترويسة الشاشة الرئيسية** | غياب رابط "عرض الكل" بجانب عنوان "الأكثر قراءة الآن" | إضافة رابط `عرض الكل` أو `See All` على يسار عنوان القسم لينقل لفييد الأخبار الكامل | `app/index.tsx` |
+| **1** | **App background** | A flat grey (`#F5F9F6`) on `SafeAreaView` | A soft vertical gradient (`#E4EFE7` to `#85B295`) with `expo-linear-gradient` | `colors.ts`, `index.tsx`, `trending.tsx` |
+| **2** | **Home hero section** | A plain `FlatList` starting straight with small cards | A three-card deck stack showing the CNN and Al Jazeera card edges behind the first card | `app/index.tsx` |
+| **3** | **News card design** | A compact horizontal row (`flexDirection: 'row'`, small 110×110 image) | A wide white vertical card: publisher at the top, title with `🔥`, wide image ~190px high with 20px corners | `app/index.tsx`, `trending.tsx` |
+| **4** | **Card engagement bar** | Missing from the cards | A bottom bar in the card: likes (825), comments (200), views (900) and a share button | `app/index.tsx`, `trending.tsx` |
+| **5** | **Card header** | Just a blue source name and a time, no images | Round 36px source logo, blue verified badge `✓`, relative time and a `...` button | `app/index.tsx`, `trending.tsx` |
+| **6** | **Article screen (`article.tsx`)** | Just an external `WebView` with a plain white bar | A native reader: full-width cover image with translucent buttons, and a curved bottom sheet (`borderRadius: 36`) for the text and source | `app/article.tsx` |
+| **7** | **Bottom dock** | Second icon is a flame (`flame-outline`); the active button is a flat green circle | Second icon is a video camera (`videocam-outline`); the active button is a glowing green gradient halo | `app/index.tsx`, `constants/colors.ts` |
+| **8** | **Category pills** | A visible grey `borderWidth: 1` on inactive pills | Floating pure white pills with no border (`borderWidth: 0`); the active one charcoal black | `app/index.tsx` |
+| **9** | **Home header** | No "see all" link next to «الأكثر قراءة الآن» | A «عرض الكل» / `See All` link beside the section title, opening the full feed | `app/index.tsx` |
 
 ---
 
-## ٣. حزمة الألوان والتنسيقات المحدثة (Exact Design Tokens)
+## 3. Updated colour and style tokens (Exact Design Tokens)
 
-### التدرجات والألوان (`apps/mobile/constants/colors.ts`)
+### Gradients and colours (`apps/mobile/constants/colors.ts`)
 
 ```typescript
 export const palette = {
   light: {
-    // الخلفية المتدرجة
-    bgGradientTop: '#E6F0E9',       // أخضر باستيل علوي ناعم
-    bgGradientMid: '#EEF6F1',       // منتصف فاتح هادئ
-    bgGradientBottom: '#8FB99F',    // أخضر مريمي سفلي يبرز الكبسولة
+    // Gradient background
+    bgGradientTop: '#E6F0E9',       // soft pastel green, top
+    bgGradientMid: '#EEF6F1',       // calm light middle
+    bgGradientBottom: '#8FB99F',    // sage green at the bottom, sets off the dock
     
-    // الأسطح والكروت
-    surface: '#FFFFFF',             // أبيض نقي للكروت
+    // Surfaces and cards
+    surface: '#FFFFFF',             // pure white for cards
     surfaceTranslucent: 'rgba(255, 255, 255, 0.85)',
-    surfaceFrosted: 'rgba(255, 255, 255, 0.45)', // للأزرار فوق الصور
+    surfaceFrosted: 'rgba(255, 255, 255, 0.45)', // for buttons over images
     
-    // شريط الملاحة العائم
+    // Floating navigation dock
     dockBg: '#FFFFFF',
     dockShadow: 'rgba(0, 0, 0, 0.12)',
     dockActiveGradientStart: '#34D399',
     dockActiveGradientEnd: '#10B981',
     dockActiveIcon: '#064E3B',
     
-    // النصوص
-    textPrimary: '#0F172A',         // أسود فحمي ناصع
-    textSecondary: '#475569',       // رمادي داكن مقروء
-    textMuted: '#64748B',           // رمادي للمقاييس والتواريخ
+    // Text
+    textPrimary: '#0F172A',         // crisp charcoal black
+    textSecondary: '#475569',       // readable dark grey
+    textMuted: '#64748B',           // grey for metrics and dates
     
-    // الكبسولات والشارات
-    pillActiveBg: '#0F172A',        // أسود كلاسيكي
+    // Pills
+    pillActiveBg: '#0F172A',        // classic black
     pillActiveText: '#FFFFFF',
-    pillInactiveBg: '#FFFFFF',      // أبيض بدون حدود
+    pillInactiveBg: '#FFFFFF',      // white, no border
     pillInactiveText: '#475569',
     
-    // الشارات والعلامات
-    verified: '#2563EB',            // أزرق التحقق الرسمي
-    breaking: '#EF4444',            // أحمر الأخبار العاجلة والرموز 🔥
+    // Badges and marks
+    verified: '#2563EB',            // official verified blue
+    breaking: '#EF4444',            // red for breaking news and the 🔥 marks
     accent: '#10B981',
     
-    // الحدود
+    // Borders
     borderLight: 'rgba(226, 232, 240, 0.6)',
   },
   dark: {
@@ -171,10 +222,10 @@ export const palette = {
 
 ---
 
-## ٤. مواصفات المكونات الجاهزة للتنفيذ (Component Specifications)
+## 4. Ready-to-build component specifications
 
-### ١. غلاف الخلفية المتدرج (Gradient Root Wrapper)
-يجب استخدام `LinearGradient` من مكتبة `expo-linear-gradient` لتغليف كامل الشاشات:
+### 4.1 Gradient root wrapper
+Wrap every screen in `LinearGradient` from `expo-linear-gradient`:
 ```tsx
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -183,36 +234,36 @@ import { LinearGradient } from 'expo-linear-gradient';
   style={styles.rootGradient}
 >
   <SafeAreaView style={styles.safeArea} edges={['top']}>
-    {/* محتوى الشاشة */}
+    {/* screen content */}
   </SafeAreaView>
 </LinearGradient>
 ```
 
-### ٢. مجموعة الكروت المتراكبة (Hero Deck Stack)
-في الشاشة الرئيسية، كود الكروت الثلاثة المتراكبة:
+### 4.2 Hero deck stack
+The three stacked cards on the home screen:
 ```tsx
 <View style={styles.deckContainer}>
-  {/* كارت الطبقة 3 الخلفي (CNN) */}
+  {/* layer 3, the back card (CNN) */}
   <View style={[styles.deckLayer3, { backgroundColor: t.surface }]}>
     <View style={styles.miniBadge}>
       <Text style={styles.miniBadgeText}>CNN</Text>
     </View>
   </View>
 
-  {/* كارت الطبقة 2 الأوسط (Al Jazeera) */}
+  {/* layer 2, the middle card (Al Jazeera) */}
   <View style={[styles.deckLayer2, { backgroundColor: t.surface }]}>
     <View style={styles.miniBadge}>
       <Text style={styles.miniBadgeText}>Al Jazeera</Text>
     </View>
   </View>
 
-  {/* كارت الطبقة 1 الأمامي الفعلي (Front Active Card) */}
+  {/* layer 1, the real front card */}
   <TouchableOpacity
     activeOpacity={0.9}
     onPress={() => openArticle(featuredArticle)}
     style={[styles.frontCard, { backgroundColor: t.surface }]}
   >
-    {/* ترويسة الكارت */}
+    {/* card header */}
     <View style={styles.cardHeader}>
       <View style={styles.publisherRow}>
         <Image source={{ uri: featuredArticle.sourceLogo }} style={styles.avatar} />
@@ -233,15 +284,15 @@ import { LinearGradient } from 'expo-linear-gradient';
       </TouchableOpacity>
     </View>
 
-    {/* العنوان */}
+    {/* title */}
     <Text style={[styles.deckTitle, { color: t.textPrimary }]} numberOfLines={2}>
       {featuredArticle.title} 🔥
     </Text>
 
-    {/* الصورة الكبيرة */}
+    {/* large image */}
     <Image source={{ uri: featuredArticle.imageUrl }} style={styles.deckImage} />
 
-    {/* شريط التفاعل السفلي */}
+    {/* bottom engagement bar */}
     <View style={styles.metricsBar}>
       <View style={styles.metricItem}>
         <Ionicons name="heart-outline" size={16} color={t.textMuted} />
@@ -263,7 +314,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 </View>
 ```
 
-#### تنسيقات الـ Deck في StyleSheet:
+#### Deck styles (StyleSheet)
 ```typescript
 deckContainer: {
   marginHorizontal: 16,
@@ -381,10 +432,10 @@ shareIconBtn: {
 
 ---
 
-### ٣. كبسولة الملاحة السفلية العائمة (Floating Capsule Dock)
+### 4.3 Floating capsule dock
 ```tsx
 <View style={[styles.dock, { backgroundColor: t.dockBg }]}>
-  {/* زر الهوم النشط المتوهج */}
+  {/* glowing active Home button */}
   <TouchableOpacity style={styles.dockItemActiveWrap}>
     <LinearGradient
       colors={[t.dockActiveGradientStart, t.dockActiveGradientEnd]}
@@ -394,24 +445,24 @@ shareIconBtn: {
     </LinearGradient>
   </TouchableOpacity>
 
-  {/* زر الفيديو */}
+  {/* video button */}
   <TouchableOpacity style={styles.dockItem} onPress={() => router.push('/trending')}>
     <Ionicons name="videocam-outline" size={22} color={t.textMuted} />
   </TouchableOpacity>
 
-  {/* زر المفضلة */}
+  {/* bookmarks button */}
   <TouchableOpacity style={styles.dockItem}>
     <Ionicons name="bookmark-outline" size={20} color={t.textMuted} />
   </TouchableOpacity>
 
-  {/* زر الحساب */}
+  {/* account button */}
   <TouchableOpacity style={styles.dockItem}>
     <Ionicons name="person-outline" size={20} color={t.textMuted} />
   </TouchableOpacity>
 </View>
 ```
 
-#### تنسيقات الـ Dock في StyleSheet:
+#### Dock styles (StyleSheet)
 ```typescript
 dock: {
   position: 'absolute',
@@ -460,16 +511,16 @@ dockActiveGradient: {
 
 ---
 
-### ٤. شاشة تفاصيل المقال الأصلية (Native Article Screen — `app/article.tsx`)
-بدلاً من الاقتصار على مجرد WebView، يتم توفير واجهة القراءة الأصلية المطابقة للجانب الأيمن من المرجع الثاني (`1000164106.jpg`):
+### 4.4 Native article screen (`app/article.tsx`)
+Instead of a bare WebView, a native reader matching the right half of the second reference (`1000164106.jpg`):
 
 ```tsx
 <View style={styles.articleRoot}>
-  {/* صورة الغلاف العلوية كاملة العرض */}
+  {/* full-width cover image */}
   <View style={styles.heroWrap}>
     <Image source={{ uri: article.imageUrl }} style={styles.heroImage} />
     
-    {/* أزرار الهيدر العائمة الشبه شفافة */}
+    {/* floating translucent header buttons */}
     <SafeAreaView style={styles.heroHeader} edges={['top']}>
       <TouchableOpacity onPress={() => router.back()} style={styles.frostedBtn}>
         <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
@@ -491,13 +542,13 @@ dockActiveGradient: {
     </SafeAreaView>
   </View>
 
-  {/* اللوح السفلي المقوس المنزلق (Curved Bottom Sheet) */}
+  {/* curved bottom sheet */}
   <ScrollView
     style={[styles.bottomSheet, { backgroundColor: t.surface }]}
     contentContainerStyle={styles.bottomSheetContent}
     showsVerticalScrollIndicator={false}
   >
-    {/* صف المصدر والمشاركة */}
+    {/* source and share row */}
     <View style={styles.sheetPublisherRow}>
       <View style={styles.publisherInfo}>
         <Image source={{ uri: article.sourceLogo }} style={styles.sheetAvatar} />
@@ -518,17 +569,17 @@ dockActiveGradient: {
       </TouchableOpacity>
     </View>
 
-    {/* العنوان الرئيسي */}
+    {/* headline */}
     <Text style={[styles.sheetTitle, { color: t.textPrimary }]}>
       {article.title} 🔥
     </Text>
 
-    {/* وقت النشر الدقيق */}
+    {/* exact publication time */}
     <Text style={[styles.sheetDate, { color: t.textMuted }]}>
       10 May 2025, 01 pm
     </Text>
 
-    {/* شريط الكاتب والتفاعل */}
+    {/* author and engagement row; UI strings stay Arabic: "by {author}" / "by the site's editors" */}
     <View style={styles.metaRow}>
       <Text style={[styles.metaText, { color: t.textSecondary }]}>
         {article.author ? `بقلم ${article.author}` : 'بقلم محرري الموقع'}
@@ -542,12 +593,12 @@ dockActiveGradient: {
       </View>
     </View>
 
-    {/* نص المقال والفقرات */}
+    {/* article body paragraphs */}
     <Text style={[styles.bodyParagraph, { color: t.textSecondary }]}>
       {article.summary ?? article.content}
     </Text>
 
-    {/* زر فتح الرابط الكامل من المصدر كخيار إضافي */}
+    {/* optional button: "read the full report on the original site" */}
     <TouchableOpacity
       style={[styles.openWebBtn, { borderColor: t.borderLight }]}
       onPress={() => openInBrowser(article.url)}
@@ -560,7 +611,7 @@ dockActiveGradient: {
 </View>
 ```
 
-#### تنسيقات القارئ الأصلي في StyleSheet:
+#### Native reader styles (StyleSheet)
 ```typescript
 articleRoot: { flex: 1, backgroundColor: '#000000' },
 heroWrap: { height: '46%', width: '100%', position: 'relative' },
@@ -666,22 +717,29 @@ openWebText: { fontFamily: 'Cairo_600SemiBold', fontSize: 14 },
 
 ---
 
-## ٥. خطوات التنفيذ المطلوبة من مبرمج الواجهات (Action Items for Bolt)
+## 5. Action items for the UI developer (Bolt)
 
-1. **تثبيت مكتبة التدرج اللوني**:
-   - تثبيت `expo-linear-gradient` داخل `apps/mobile`:
+1. **Install the gradient library**:
+   - install `expo-linear-gradient` in `apps/mobile`:
      ```bash
      pnpm --filter @news/mobile add expo-linear-gradient
      ```
-2. **تحديث ملف الألوان (`apps/mobile/constants/colors.ts`)**:
-   - إدخال مفاتيح التدرج (`bgGradientTop`, `bgGradientMid`, `bgGradientBottom`) وهالة الأيقونة النشطة كما وردت في القسم ٣ أعلاه.
-3. **إعادة بناء الشاشة الرئيسية (`apps/mobile/app/index.tsx`)**:
-   - تغليف الشاشة بـ `LinearGradient`.
-   - إزالة الإطار الرمادي من الكبسولات غير النشطة وجعلها بيضاء نقية عائمة.
-   - إضافة مكوّن الـ `HeroDeckStack` المتراكب المكون من 3 كروت في مقدمة الشاشة بقسم "الأكثر قراءة الآن" مع زر "عرض الكل".
-   - تحويل كروت القائمة العادية إلى كروت رأسية كاملة العرض (بدلاً من الصف الأفقي المضغوط).
-   - تعديل كبسولة الملاحة السفلية: تغيير أيقونة الزر الثاني إلى `videocam-outline` وتطبيق الهالة الخضراء المتوهجة على الزر الأول.
-4. **تطوير شاشة تفاصيل المقال الأصلية (`apps/mobile/app/article.tsx`)**:
-   - تحويل الشاشة من مجرد `WebView` خام إلى قارئ أصلي مطابقة للجانب الأيمن من المرجع (صورة علوية Edge-to-Edge، بطاقة سفلية مقوسة `borderRadius: 36`، بيانات الكاتب، الإعجابات، والنص الكامل المريح للعين).
-5. **تحديث شاشة الترند / فييد الأخبار (`apps/mobile/app/trending.tsx`)**:
-   - اعتماد نفس الكروت الرأسية العائمة مع رأس المصدر وشارة التوثيق والصورة العريضة وشريط التفاعل.
+2. **Update the colour file (`apps/mobile/constants/colors.ts`)**:
+   - add the gradient keys (`bgGradientTop`, `bgGradientMid`, `bgGradientBottom`) and the
+     active-icon glow as listed in section 3 above.
+3. **Rebuild the home screen (`apps/mobile/app/index.tsx`)**:
+   - wrap the screen in `LinearGradient`;
+   - remove the grey border from inactive pills and make them floating pure white;
+   - add the three-card `HeroDeckStack` at the top of the screen, in the «الأكثر قراءة
+     الآن» (most read now) section, with a «عرض الكل» (see all) link;
+   - turn the ordinary list cards into full-width vertical cards (instead of the
+     compact horizontal row);
+   - change the dock: the second button's icon becomes `videocam-outline`, and the first
+     button gets the glowing green halo.
+4. **Build the native article screen (`apps/mobile/app/article.tsx`)**:
+   - turn the screen from a bare `WebView` into a native reader matching the right half
+     of the reference (edge-to-edge top image, curved bottom sheet with
+     `borderRadius: 36`, author details, likes, and a comfortable full body text).
+5. **Update the trending / news feed screen (`apps/mobile/app/trending.tsx`)**:
+   - use the same floating vertical cards with the source header, verified badge, wide
+     image and engagement bar.

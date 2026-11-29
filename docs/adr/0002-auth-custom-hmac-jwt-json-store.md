@@ -1,5 +1,11 @@
 # 0002 — Custom HMAC-SHA256 session tokens over a JSON-file store
 
+> **Status (2026-11-29): accepted, storage amended.** Auth is unchanged. The
+> article store moved from `news.json` to SQLite (`news.db`, built-in
+> `node:sqlite`, PR #65) with 60-day retention, because whole-file rewrites and
+> whole-store scans were blocking the server. All per-user stores are still JSON.
+> Production must set `AUTH_SECRET`: without it the server falls back to a dev secret.
+
 ## Context
 Accounts need sign-up, sign-in, session persistence and per-user data (follows,
 saved articles, push tokens, verification state). The original spec assumed

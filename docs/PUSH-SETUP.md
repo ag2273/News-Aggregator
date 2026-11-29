@@ -36,13 +36,17 @@ is present, so a local build without the secret still runs (just without push).
 
 Firebase → Project settings → Service accounts → **Generate new private key**.
 
-**Where it goes on the VM:** `~/news-aggregator/deploy/secrets/fcm-service-account.json`
-on the host. `docker-compose.yml` mounts that directory read-only at
-`/data/secrets`, and the server reads
-`/data/secrets/fcm-service-account.json`.
+**Where it goes on the server:** `DATA_DIR/secrets/fcm-service-account.json`.
+
+- **Production host** (see `deploy/phone/README.md`): `DATA_DIR` is `/srv/news-data`,
+  so the key is `/srv/news-data/secrets/fcm-service-account.json`. Restart the
+  server with pm2 after adding it, then look for the `[push]` lines in its log.
+- **Docker fallback** (`deploy/gcp/README.md`): put the file in
+  `~/news-aggregator/deploy/secrets/` on the host. `docker-compose.yml` mounts that
+  directory read-only at `/data/secrets`.
 
 ```bash
-# on the VM
+# Docker fallback, on the VM
 cd ~/news-aggregator
 mkdir -p deploy/secrets
 chmod 700 deploy/secrets
@@ -73,13 +77,30 @@ One FCM v1 request per token, at most 10 in flight:
 }
 ```
 
-Breaking news uses the `breaking` channel and `high` priority; everything else
-uses `news` and `normal`. Those two channels are created by the app on launch.
+The title shown above is the literal Arabic string the server sends ("breaking
+news"). Breaking news uses the `breaking` channel and `high` priority; other news
+uses `news` and `normal`. The digest uses its own `digest` channel and football
+alerts use `football`. The app creates these channels on launch.
 
-Rules that still apply: matches the device preference (`urgent` = breaking only,
-`all` = everything), only articles published in the last 15 minutes, never on the
-first refresh after boot, one push per article per process. A token FCM reports
-as `UNREGISTERED` / `NOT_FOUND` / `INVALID_ARGUMENT` is deleted from the registry.
+Rules for news pushes (`apps/server/src/push.ts`):
+
+- matches the device preference (`urgent` = breaking only, `all` = everything);
+- only articles this refresh **inserted** (first seen now), and never on the first
+  refresh after boot, so a backfill never notifies anyone;
+- only articles published in the last **90 minutes** (`PUSH_MAX_AGE_MS`). This was 15
+  minutes until #76: Google News surfaces items 20-135+ minutes after publication, so
+  the old gate dropped most breaking alerts;
+- before a breaking push, an AI second opinion may veto a candidate that is not an
+  event (`breakingAi.ts`). If the model is unreachable the rule's decision stands;
+  `BREAKING_AI=0` turns the check off;
+- the same story is not pushed again within 3 hours (`RECENT_PUSH_WINDOW_MS`), even if
+  another outlet reports it later;
+- one push per article per process.
+
+A token FCM reports as `UNREGISTERED` / `NOT_FOUND` / `INVALID_ARGUMENT` is deleted
+from the registry.
+
+Log lines to look for: `[push] breaking sent to N/M devices` and `[push] breaking vetoed by AI`.
 
 ## Tokens from the old Expo setup
 

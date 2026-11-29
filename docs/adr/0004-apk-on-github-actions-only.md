@@ -1,5 +1,9 @@
 # 0004 — APK builds on GitHub Actions only, released as GitHub Releases
 
+> **Status (2026-11-29): accepted.** One consequence changed: old releases are now
+> pruned by hand (54 were deleted on 2026-11-24, keeping the newest few), so a link
+> to an old `apk-<n>` can stop working.
+
 ## Context
 The app has to reach a real phone. Local Android builds on the dev machine froze
 the whole box (CPU/RAM), and EAS builds were another moving part. Separately, the
