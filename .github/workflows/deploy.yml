@@ -1,23 +1,21 @@
-name: Deploy server to VM
+name: Deploy server to phone
 
-# Why this builds here instead of on the VM
-# -----------------------------------------
-# The original job SSHed in and ran `docker compose up -d --build`. On a 1GB
-# e2-micro that runs 29 feed ingestions, the Docker build pushed the load past 20,
-# the box stopped answering HTTP *and* SSH, and production went down for over an
-# hour — twice. The build is not the problem; doing it on the machine that serves
-# traffic is.
+# Where production runs (2026-11-29)
+# -----------------------------------
+# The server moved from the Google Cloud e2-micro to a phone running Debian in a
+# chroot, reached only through a Cloudflare Tunnel: news.nileorbit.com for HTTP and
+# ssh.nileorbit.com for SSH. There is no open port, so this job connects with
+# `cloudflared access ssh`.
 #
-# So the image is built on a GitHub runner and published to GHCR. The VM's job is
-# then a pull and a restart: seconds of CPU instead of a full TypeScript compile
-# and layer export, and a failed build can no longer take the site with it.
-
-# Pull-only deploys, re-enabled 2026-11-23 after a manual run proved the path.
+# The same rule as before holds: nothing compiles on the box that serves traffic.
+# The runner runs the tests, builds `apps/server/dist` (plain JS, so the phone's
+# armv7 CPU does not matter) and streams it as a tarball to the `deploy` user. That
+# user's key can run exactly one thing, /usr/local/sbin/news-deploy, which installs
+# the build, restarts pm2 and rolls back on its own if /health does not answer.
+# Setup: deploy/phone/README.md.
 #
-# Production went down twice because a push rebuilt the image on the 1GB box that
-# serves traffic. Now a push starts the `build` job on a GitHub runner and the VM
-# only pulls and restarts — measured end to end on run 45205205414: build green,
-# deploy green, /health 200, and the new code live within about three minutes.
+# The `image` job still publishes the Docker image to GHCR, so the Google Cloud VM
+# can be brought back from any commit if the phone ever has to be abandoned.
 on:
   push:
     branches: [main]
@@ -32,14 +30,14 @@ on:
   workflow_dispatch: {}
 
 concurrency:
-  group: vm-deploy
+  group: phone-deploy
   cancel-in-progress: false
 
 env:
   IMAGE: ghcr.io/ag2273/news-aggregator-server
 
 jobs:
-  build:
+  image:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -72,54 +70,56 @@ jobs:
           cache-to: type=gha,mode=max
 
   deploy:
-    needs: build
     runs-on: ubuntu-latest
-    # packages:read so the VM can log in to GHCR and pull the image this run pushed.
     permissions:
       contents: read
-      packages: read
     steps:
-      - name: Deploy over SSH
-        uses: appleboy/ssh-action@v1.2.2
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
         with:
-          host: news.nileorbit.com
-          username: growthconsulting_ai
-          key: ${{ secrets.DEPLOY_KEY }}
-          command_timeout: 10m
-          timeout: 60s
-          script_stop: true
-          script: |
-            set -e
-            cd ~/news-aggregator
-            git pull --ff-only
+          node-version: 22
 
-            # Point compose at the image CI built, and pull it. No compile happens
-            # on this box, so the site keeps serving at full speed during a deploy.
-            export SERVER_IMAGE="ghcr.io/ag2273/news-aggregator-server:${{ github.sha }}"
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
 
-            # Pull the image CI just pushed. If the pull fails, fall back to a
-            # local build rather than leaving the old container in place: a wrong
-            # image is recoverable, a silent no-op deploy is what went unnoticed
-            # before.
-            if ! docker compose pull server; then
-              echo "pull failed — falling back to a local build"
-              unset SERVER_IMAGE
-              docker compose build server
-            fi
-            docker compose up -d --no-build server
+      - name: Install
+        run: pnpm --filter @news/server install --frozen-lockfile
 
-            docker compose ps --format '{{.Service}} {{.Image}} {{.Status}}'
+      - name: Test
+        run: pnpm --filter @news/server test
 
-            # The container reports `starting` until its first HEALTHCHECK passes.
-            # Sampling that once failed deploys that had in fact succeeded, so wait
-            # for the status to settle and fail only on unhealthy.
-            for i in $(seq 1 24); do
-              status="$(docker inspect --format '{{.State.Health.Status}}' news-aggregator-server-1 2>/dev/null || echo missing)"
-              echo "health: $status"
-              [ "$status" = "healthy" ] && exit 0
-              [ "$status" = "unhealthy" ] && exit 1
-              sleep 5
-            done
-            echo "server did not become healthy within 2 minutes"
-            exit 1
+      - name: Build
+        run: |
+          pnpm --filter @news/server build
+          tar czf dist.tgz -C apps/server/dist .
+
+      - name: Install cloudflared
+        run: |
+          curl -fsSL -o cloudflared.deb \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+          sudo dpkg -i cloudflared.deb
+
+      - name: Deploy to the phone
+        env:
+          PHONE_DEPLOY_KEY: ${{ secrets.PHONE_DEPLOY_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$PHONE_DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Pinned host key of the phone's sshd, so a wrong host is refused.
+          echo 'ssh.nileorbit.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGLo3QWUBuR7ysxCMTmMlvKnq5bu48rC0Pmtw7CSqurj' > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            -o ProxyCommand='cloudflared access ssh --hostname %h' \
+            deploy@ssh.nileorbit.com "$GITHUB_SHA" < dist.tgz
+
+      - name: Check from outside
+        run: |
+          for i in $(seq 1 12); do
+            curl -fsS https://news.nileorbit.com/health && exit 0
+            sleep 5
+          done
+          echo "news.nileorbit.com/health did not answer"
+          exit 1

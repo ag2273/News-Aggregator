@@ -1,0 +1,63 @@
+#!/bin/bash
+# news-deploy: install one build of the server on the phone and restart it.
+#
+# Runs as root through sudo, called only by the `deploy` user's forced SSH command
+# (see deploy/phone/README.md). GitHub Actions builds `apps/server/dist` on its own
+# runner and streams it here as a gzipped tar on stdin, so the phone that serves
+# traffic never runs the TypeScript compiler. Usage: news-deploy <40-char commit sha>
+#
+# If the new build does not answer /health within 90 seconds, the previous dist is
+# put back and restarted, and the deploy fails.
+set -euo pipefail
+
+SHA="${1:-}"
+REPO=/var/lib/picoclaw/news-aggregator
+APP="$REPO/apps/server"
+HEALTH=http://127.0.0.1:3001/health
+LOG=/var/log/homeserver/news-deploy.log
+as_app() { su -s /bin/sh -c "cd '$REPO' && $1" picoclaw; }
+pm2_app() { as_app "PM2_HOME=/var/lib/picoclaw/.pm2 pm2 $1"; }
+log() { echo "$(date '+%F %T') $*" | tee -a "$LOG"; }
+
+[[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "usage: news-deploy <commit sha>" >&2; exit 2; }
+
+exec 9>/run/news-deploy.lock
+flock -n 9 || { echo "another deploy is running" >&2; exit 3; }
+
+TMP="$(mktemp -d /tmp/news-deploy.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+cat > "$TMP/dist.tgz"
+mkdir "$TMP/dist"
+tar xzf "$TMP/dist.tgz" -C "$TMP/dist"
+[ -f "$TMP/dist/index.js" ] || { log "FAIL $SHA: tarball has no index.js"; exit 1; }
+chown -R picoclaw:picoclaw "$TMP/dist"
+
+OLD="$(as_app 'git rev-parse HEAD')"
+log "deploy $OLD -> $SHA"
+as_app "git fetch -q origin main && git checkout -q -B main '$SHA'"
+
+# Dependencies only when the manifests changed; most deploys skip this.
+if ! as_app "git diff --quiet '$OLD' '$SHA' -- pnpm-lock.yaml package.json apps/server/package.json"; then
+  log "dependencies changed: pnpm install"
+  as_app "pnpm --filter @news/server install --frozen-lockfile" >>"$LOG" 2>&1
+fi
+
+rm -rf "$APP/dist.prev"
+[ -d "$APP/dist" ] && mv "$APP/dist" "$APP/dist.prev"
+mv "$TMP/dist" "$APP/dist"
+pm2_app "restart news-server" >/dev/null
+
+for _ in $(seq 1 45); do
+  if curl -sf "$HEALTH" >/dev/null; then
+    log "OK $SHA healthy"
+    exit 0
+  fi
+  sleep 2
+done
+
+log "FAIL $SHA: no /health within 90s, rolling back to $OLD"
+rm -rf "$APP/dist"
+mv "$APP/dist.prev" "$APP/dist"
+as_app "git checkout -q -B main '$OLD'"
+pm2_app "restart news-server" >/dev/null
+exit 1
