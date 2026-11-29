@@ -1,49 +1,53 @@
-# السيرفر على الموبايل
+# Server on the phone
 
-من يوم 2026-11-29 السيرفر شغال على موبايل OnePlus عليه Debian جوه chroot (Linux Deploy)، ومن غير systemd. الموبايل مش فاتح ولا بورت للنت، وكل حاجة بتعدّي من Cloudflare Tunnel اسمه `news-phone`:
+Since 2026-11-29 the server runs on an Android phone with Debian in a chroot (Linux Deploy), without systemd. The phone opens no ports to the internet: everything goes through the Cloudflare Tunnel `news-phone`.
 
-| الدومين | بيروح فين |
+| Hostname | Goes to |
 | --- | --- |
-| `news.nileorbit.com` | `http://localhost:3001` (السيرفر) |
+| `news.nileorbit.com` | `http://localhost:3001` (the server) |
 | `ssh.nileorbit.com` | `ssh://localhost:22` |
 
-## مكان كل حاجة
+## Where things are
 
-- الكود: `/var/lib/picoclaw/news-aggregator`، وصاحبه اليوزر `picoclaw`.
-- المتغيرات: `/var/lib/picoclaw/news-aggregator/server.env`، وبيقراها `start.sh`.
-- الداتا: `/srv/news-data`، والأسرار في `/srv/news-data/secrets`.
-- العملية: شغالة بـ pm2 تحت اسم `news-server`، ومن اليوزر `picoclaw`. التحكم فيها بالأمر ده:
+- **Code:** `/var/lib/picoclaw/news-aggregator`, owned by the `picoclaw` user.
+- **Environment:** `/var/lib/picoclaw/news-aggregator/server.env`, loaded by `start.sh`.
+- **Data:** `/srv/news-data`. Secrets are in `/srv/news-data/secrets`.
+- **Process:** pm2 runs `news-server` as `picoclaw`. Control it with:
   `sudo -u picoclaw PM2_HOME=/var/lib/picoclaw/.pm2 pm2 <cmd>`
-- التشغيل مع الإقلاع: `/etc/rc.local/50-services start|stop|status`. السكريبت ده بيشغّل sshd وcloudflared وpm2.
-- الـ Tunnel: إعداداته في `/etc/cloudflared/config.yml`، ولوجه في `/var/log/homeserver/cloudflared.log`.
-- الجزيرة محجوبة في مصر، فبتيجي عن طريق Worker على `relay.nileorbit.com`. التفاصيل في `apps/server/src/fetchRelay.ts`.
-- اليوزرز اللي هيعدّوا على أي حاجة بالنت لازم يكونوا في الجروب `aid_inet`، لأن أندرويد بيمنع الـ sockets عن أي يوزر برّه الجروب ده.
+- **Boot:** `/etc/rc.local/50-services start|stop|status` starts sshd, cloudflared and pm2.
+- **Tunnel:** config in `/etc/cloudflared/config.yml`, log in `/var/log/homeserver/cloudflared.log`.
+- **Al Jazeera:** blocked in Egypt, so it is fetched through the Worker at `relay.nileorbit.com`. See `apps/server/src/fetchRelay.ts`.
+- **Network access:** a user that needs the network must be in the `aid_inet` group. Android refuses sockets to any other user.
 
-## الـ deploy
+## Deploys
 
-أول ما يحصل push على `main`، الـ workflow اللي في `.github/workflows/deploy.yml` بيعمل كده:
-1. يشغّل التستات ويعمل build للـ `dist` على runner بتاع GitHub.
-2. يبعت الـ `dist` كـ tarball لليوزر `deploy` عن طريق `ssh.nileorbit.com`.
-3. على الموبايل، `/usr/local/sbin/news-deploy <sha>` بياخد الـ tarball ويعمل الآتي:
-   - يعمل `git checkout` للـ commit.
-   - يعمل `pnpm install`، بس لو الـ lockfile اتغيّر.
-   - يحط الـ `dist` الجديد ويعمل `pm2 restart`.
-   - لو `/health` ماردّش في 90 ثانية، يرجّع النسخة اللي قبلها.
+Every push to `main` runs `.github/workflows/deploy.yml`:
 
-اللوج بتاعه في `/var/log/homeserver/news-deploy.log`.
+1. A GitHub runner runs the tests and builds `dist`.
+2. It sends `dist` as a tarball to the `deploy` user over `ssh.nileorbit.com`.
+3. On the phone, `/usr/local/sbin/news-deploy <sha>` takes the tarball and:
+   - checks out the commit,
+   - runs `pnpm install`, but only when the lockfile changed,
+   - swaps in the new `dist` and runs `pm2 restart`,
+   - restores the previous build if `/health` does not answer within 90 seconds.
 
-**إعداد لأول مرة**، وبيتعمل مرة واحدة بس من على الموبايل:
+Its log is `/var/log/homeserver/news-deploy.log`.
+
+**First-time setup** (once, on the phone):
+
 ```
 cd /var/lib/picoclaw/news-aggregator && git pull
 sudo bash deploy/phone/setup-deploy-user.sh
-sudo cat /root/news-deploy-key        # انسخه في GitHub secret اسمه PHONE_DEPLOY_KEY
+sudo cat /root/news-deploy-key        # copy into the GitHub secret PHONE_DEPLOY_KEY
 sudo rm /root/news-deploy-key
 ```
-اليوزر `deploy` مش بيقدر يعمل غير حاجة واحدة بس، وهي تشغيل `news-deploy`. المفتاح بتاعه مربوط بالأمر ده، ومعندوش shell، وsudo مسموحله بالسكريبت ده بس.
 
-## لو احتجنا نرجع لـ Google Cloud
+The `deploy` user can do one thing only: run `news-deploy`. Its key is pinned to that command, it has no shell, and sudo allows only that script.
 
-السيرفر القديم موجود على الـ VM (`35.193.198.82`) وواقف (`docker stop`)، بس متمسحش. عشان نرجع له:
-1. ننسخ `/srv/news-data` من الموبايل للـ volume بتاع `news-aggregator_server-data`.
-2. نشغّل `sudo docker start news-aggregator-server-1`.
-3. في Cloudflare نرجّع `news.nileorbit.com` لـ A record على `35.193.198.82`، من غير البروكسي.
+## Going back to Google Cloud
+
+The old server is still on the Google Cloud VM. It is stopped (`docker stop`) but not deleted. To switch back:
+
+1. Copy `/srv/news-data` from the phone into the `news-aggregator_server-data` volume on the VM.
+2. Run `sudo docker start news-aggregator-server-1`.
+3. In Cloudflare, point `news.nileorbit.com` back to an A record for the VM's external IP, with the proxy off.
