@@ -1,13 +1,71 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { MiddlewareHandler } from 'hono';
 import { findUserById, toSafeUser, type SafeUser } from './users.js';
 
-const AUTH_SECRET =
-  process.env['AUTH_SECRET'] ||
-  (() => {
-    console.warn('[auth] WARNING: AUTH_SECRET not set, using dev fallback');
-    return 'dev-insecure-secret-key-change-in-prod';
-  })();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/** The fixed secret used only by the test suite, so tests never touch the disk. */
+const TEST_SECRET = 'test-only-secret';
+
+/**
+ * Where the session secret is kept when it is not given in the environment.
+ *
+ * Why a file: production used to run with no AUTH_SECRET at all, so sessions were
+ * signed with a fallback string that is printed in this public repository, and
+ * anyone could have forged a token for any account. The secret must be set, must
+ * be random, and must survive restarts and deploys (a new secret signs every user
+ * out). A file under DATA_DIR does all three without a manual step on the host.
+ */
+export function authSecretCandidates(env: NodeJS.ProcessEnv = process.env): string[] {
+  const rawDataDir = env['DATA_DIR'] || env['RAILWAY_VOLUME_MOUNT_PATH'];
+  const dataDir = rawDataDir ? path.resolve(rawDataDir) : path.resolve(__dirname, '../../data');
+  const files = [path.join(dataDir, 'secrets', 'auth-secret'), path.join(dataDir, 'auth-secret')];
+  return env['AUTH_SECRET_FILE'] ? [env['AUTH_SECRET_FILE'], ...files] : files;
+}
+
+/**
+ * Resolve the session secret, in order:
+ *   1. AUTH_SECRET in the environment;
+ *   2. the first existing, non-empty candidate file (AUTH_SECRET_FILE first);
+ *   3. a new random secret written to the first candidate that accepts it.
+ * If nothing can be written, the random secret is used for this process only and
+ * the failure is logged: sessions then end at the next restart, which is safer than
+ * a guessable secret.
+ */
+export function resolveAuthSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const fromEnv = env['AUTH_SECRET']?.trim();
+  if (fromEnv) return fromEnv;
+  if (env['NODE_ENV'] === 'test') return TEST_SECRET;
+
+  const candidates = authSecretCandidates(env);
+  for (const file of candidates) {
+    try {
+      const value = fs.readFileSync(file, 'utf8').trim();
+      if (value) return value;
+    } catch {
+      // missing or unreadable: try the next one
+    }
+  }
+
+  const secret = crypto.randomBytes(32).toString('base64url');
+  for (const file of candidates) {
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, secret + '\n', { mode: 0o600, flag: 'wx' });
+      console.log(`[auth] generated a new session secret at ${file}; existing sessions are signed out`);
+      return secret;
+    } catch {
+      // not writable (or created meanwhile): try the next one
+    }
+  }
+  console.error('[auth] ERROR: could not store a session secret; sessions will end at the next restart');
+  return secret;
+}
+
+const AUTH_SECRET = resolveAuthSecret();
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

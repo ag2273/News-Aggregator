@@ -1,5 +1,14 @@
 # Self-hosting on a Google Cloud e2-micro VM (free tier)
 
+> **Fallback, not production.** Since 2026-11-29 production runs on a self-hosted box
+> behind a Cloudflare Tunnel; see [`deploy/phone/README.md`](../phone/README.md). The
+> Google Cloud VM is stopped (not deleted) and kept so the server can be moved back.
+> The deploy workflow no longer updates this VM, but it still publishes the server
+> image to GHCR (`ghcr.io/ag2273/news-aggregator-server:<sha>` and `:latest`), so the
+> VM can run any commit without building on the box:
+> `SERVER_IMAGE=ghcr.io/ag2273/news-aggregator-server:<sha> docker compose up -d server`.
+> The way back, including copying the data, is in the phone README.
+
 Run the News Aggregator server on a permanently free Google Cloud
 `e2-micro` VM with automatic HTTPS from Caddy.
 
@@ -137,3 +146,8 @@ want to erase all articles, users, saves and certificates.
   Caddy, which is the only thing exposed to the internet.
 - The app keeps refreshing feeds on a 10-minute timer inside the
   container; nothing else needs cron.
+- Secrets (FCM key, Resend key, Command Code key, admin password hash, relay key)
+  go in `deploy/secrets/` on the host, mounted read-only at `/data/secrets`.
+  Without an `AUTH_SECRET`, the server generates a session secret once and keeps
+  it at `/data/secrets/auth-secret`, or `/data/auth-secret` when the secrets mount
+  is read-only (as it is in `docker-compose.yml`).

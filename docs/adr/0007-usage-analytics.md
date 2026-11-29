@@ -49,7 +49,7 @@ same volume as the other stores.
 - A privacy test asserts that a seeded install id, email and user id appear
   nowhere in the store file, the page or the CSV. It was shown to fail when the
   raw id or a user id is deliberately leaked.
-- **Open item:** the app has no in-app privacy notice. Google Play expects one to
-  describe this collection; it needs adding before the next store submission.
+- ~~Open item: the app has no in-app privacy notice.~~ Done 2026-11-24: a first-run
+  privacy notice is shown once.
 - DAU is device-based, not person-based. One person with two devices counts twice.
   That is intentional: it measures reach without identifying anyone.

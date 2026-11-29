@@ -1,5 +1,12 @@
 # 0001 — Free ingestion via RSS + Google News RSS, no scraping
 
+> **Status (2026-11-29): accepted, partly superseded.** Ingestion is still RSS +
+> Google News only, and full articles are still never stored as an archive. But the
+> server now fetches the publisher page on demand for three jobs: the reader
+> (`reader.ts`, #51), the digest (`articleText.ts`) and card pictures
+> (`imageEnrich.ts`, #57). Polling is now per source (10, 30 or 60 minutes, see
+> `intervalMinutes`), and Al Jazeera goes through a fetch relay (`fetchRelay.ts`).
+
 ## Context
 The product needs Arabic and Egyptian news without paying a news API. Some outlets
 publish a usable RSS feed; others block server requests (403 or timeouts) or return
