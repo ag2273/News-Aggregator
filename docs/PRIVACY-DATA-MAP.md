@@ -22,7 +22,7 @@ this inventory is `apps/server/src/privacy.ts`, served at `/privacy`.
 | Random install id (`X-Install-Id`) | Daily active devices | Hashed with a **daily salt**; the raw id is never stored | Hash list kept for today + yesterday, then counts only; buckets pruned at 90 days | `apps/server/src/analytics.ts`, `apps/mobile/lib/analytics.ts` |
 | Aggregate usage counts: opens, shares, source page views, search query text, saves, follows, mutes, sign-ups | Understanding real usage | `DATA_DIR/analytics.json` | 90 days | `apps/server/src/analytics.ts` |
 | Connection metadata: client IP, time, path | Delivering and protecting the site | Cloudflare (the tunnel and edge in front of the server) | Per Cloudflare's own handling | `deploy/phone/README.md` |
-| Server logs | Running and diagnosing the server | pm2 log files on the host. The server logs events, not a per-request access log with IPs | Until rotated or cleared by hand on the host | `deploy/phone/README.md` |
+| Server logs | Running and diagnosing the server | pm2 log files on the host. Events and errors only: no IP addresses; emails appear only masked (`maskEmail`) in verification events | Until rotated or cleared by hand on the host | `deploy/phone/README.md` |
 | Rate-limit state: client IP → request timestamps | Throttling beacons and admin logins | **In memory only**, never written to disk | Until the process restarts | `apps/server/src/analytics.ts` (`beaconHits`), `apps/server/src/adminReactions.ts` (`failures`) |
 | Account-deletion attempts: `ip:<addr>` or `user:<id>` → attempt times and outcome | Rate-limiting the public deletion form (5 an hour) | `DATA_DIR/deletions.json` | Entries older than an hour are dropped when that key is used again | `apps/server/src/account.ts` |
 | **Article text sent to the AI service** (public news only; never account data) | Building the twice-daily digest | Command Code `api.commandcode.ai`, `x-cmd-zdr: 1` on every call | Not stored as text; used during the build only | `apps/server/src/digestAi.ts` |
@@ -72,10 +72,9 @@ The digest adds one third party and one store:
 1. **Confirm `privacy@nileorbit.com` actually receives mail.** The DMARC record
    references it and Cloudflare routing exists, but a mailbox rule that forwards
    it somewhere is the owner's to verify. The page publishes this address.
-2. **Update the public privacy page for the new host.** `apps/server/src/privacy.ts`
-   still names Google Cloud (us-central1, United States) as the server and Docker logs
-   as the log store. Both stopped being true on 2026-11-29. The owner decides what the
-   page should say about the new host before it is changed.
 
-Done since the first inventory: an in-app first-run privacy notice (2026-11-24), and a
-10 MB x 3 cap on the Docker logs (2026-11-24, relevant to the Docker fallback only).
+Done since the first inventory: an in-app first-run privacy notice (2026-11-24), a
+10 MB x 3 cap on the Docker logs (2026-11-24, relevant to the Docker fallback only),
+and the public page updated for the new host (2026-11-29): it says the server is hosted
+in Egypt, names Cloudflare as the service the connection passes through, and no longer
+promises the Docker log cap.

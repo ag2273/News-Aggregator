@@ -148,5 +148,6 @@ want to erase all articles, users, saves and certificates.
   container; nothing else needs cron.
 - Secrets (FCM key, Resend key, Command Code key, admin password hash, relay key)
   go in `deploy/secrets/` on the host, mounted read-only at `/data/secrets`.
-  Also give the server an `AUTH_SECRET` (add it under the service's
-  `environment`); without it sessions are signed with a dev secret.
+  Without an `AUTH_SECRET`, the server generates a session secret once and keeps
+  it at `/data/secrets/auth-secret`, or `/data/auth-secret` when the secrets mount
+  is read-only (as it is in `docker-compose.yml`).

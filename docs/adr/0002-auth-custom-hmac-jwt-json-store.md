@@ -4,7 +4,10 @@
 > article store moved from `news.json` to SQLite (`news.db`, built-in
 > `node:sqlite`, PR #65) with 60-day retention, because whole-file rewrites and
 > whole-store scans were blocking the server. All per-user stores are still JSON.
-> Production must set `AUTH_SECRET`: without it the server falls back to a dev secret.
+> The session secret comes from `AUTH_SECRET`, else from a file
+> (`AUTH_SECRET_FILE`, `DATA_DIR/secrets/auth-secret`, `DATA_DIR/auth-secret`); if
+> none exists the server generates a random one and stores it there (2026-11-29).
+> There is no fixed fallback secret any more, except a test-only one under vitest.
 
 ## Context
 Accounts need sign-up, sign-in, session persistence and per-user data (follows,

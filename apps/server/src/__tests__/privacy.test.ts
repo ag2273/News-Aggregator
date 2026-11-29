@@ -67,13 +67,23 @@ describe('privacy: the page', () => {
         'Firebase Cloud Messaging',
         'Crashlytics',
         'Resend',
-        'Google Cloud',
+        'Cloudflare',
         'Google News',
         // The digest sends article text here, so it must be disclosed.
         'Command Code',
       ]) {
         expect(html).toContain(name);
       }
+    }
+  });
+
+  it('states where the server is hosted (Egypt since 2026-11-29)', () => {
+    expect(renderPrivacyPage(privacyCopy('en'))).toMatch(/hosted in (<strong>)?Egypt/);
+    expect(renderPrivacyPage(privacyCopy('ar'))).toMatch(/مستضاف في (<strong>)?مصر/);
+    for (const lang of ['ar', 'en'] as const) {
+      const html = renderPrivacyPage(privacyCopy(lang));
+      expect(html).not.toContain('us-central1');
+      expect(html).not.toContain('Google Cloud');
     }
   });
 
@@ -122,20 +132,24 @@ describe('privacy: links elsewhere', () => {
   });
 
 describe('privacy: the log retention claim is a real number', () => {
-  it('states the byte cap, not a vague "rotated"', async () => {
-    // The policy used to say "Rotated; not used for behavioural analysis", which is
-    // unquantified. docker-compose.yml caps the json-file driver at 10MB x 3 =
-    // 30MB, so the page can and must say 30.
+  it('says what the server logs hold, without claiming the Docker cap', async () => {
+    // Until 2026-11-29 production ran in Docker, capped at 10MB x 3 = 30MB, and the
+    // page stated that cap. The server now runs on a host in Egypt under pm2, where
+    // that cap does not apply, so the page must not promise it. What it can state
+    // truthfully is what the logs contain: no IP addresses (Cloudflare sees those
+    // and is disclosed separately).
     const ar = await (await app.request('/privacy')).text();
     const en = await (await app.request('/privacy?lang=en')).text();
-    expect(ar).toContain('30 ميجابايت');
-    expect(en).toContain('30 MB');
+    expect(ar).not.toContain('30 ميجابايت');
+    expect(en).not.toContain('30 MB');
+    expect(en).toContain('does not log IP addresses');
+    expect(ar).toContain('مش بيسجّل عنوان IP');
     // The old unquantified wording must be gone from both languages.
     expect(ar).not.toContain('بنحدّها (rotated)');
     expect(en).not.toContain('Rotated; not used for behavioural analysis');
   });
 
-  it('matches the limit the compose file actually sets', () => {
+  it('keeps the Docker fallback bounded', () => {
     // If someone changes max-size or max-file, this fails and the copy follows.
     const fs = require('node:fs') as typeof import('node:fs');
     const yaml = fs.readFileSync(new URL('../../../../docker-compose.yml', import.meta.url), 'utf8');

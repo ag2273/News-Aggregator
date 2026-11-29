@@ -63,7 +63,7 @@ important stories. Push goes through Firebase Cloud Messaging directly.
     `match-watches.json`, `digests.json`, `analytics.json`, `deletions.json`. No
     Supabase. See `docs/adr/0002`.
   - Secrets are files in `DATA_DIR/secrets` (FCM service account, Resend key, Command
-    Code key, admin password hash, relay key), each path overridable by a `*_FILE`
+    Code key, admin password hash, relay key, session secret), each path overridable by a `*_FILE`
     environment variable.
 - **Article schema:** `id, title, summary, imageUrl, url, sourceId, sourceName,
   category, country, publishedAt, isBreaking`. API responses add `sourceColor`,
@@ -85,7 +85,8 @@ important stories. Push goes through Firebase Cloud Messaging directly.
   sources marked `breaking: true` can flag (11 of 29). Before a push, an AI second
   opinion can veto a candidate that is not an event (`breakingAi.ts`; the rule stands
   if the model is unreachable). See `docs/adr/0005` and `categorize.ts`.
-- **Authentication:** a custom token signed with HMAC-SHA256 on `AUTH_SECRET` (30 days,
+- **Authentication:** a custom token signed with HMAC-SHA256 on the session secret
+  (`AUTH_SECRET`, or generated once into `DATA_DIR/secrets/auth-secret`) (30 days,
   `Authorization: Bearer`), passwords hashed with scrypt and a per-user salt. The app
   keeps the token in `expo-secure-store`. No Supabase, no OAuth. See `docs/adr/0002`.
 - **Email verification:** a link sent through Resend (from `no-reply@nileorbit.com`).
