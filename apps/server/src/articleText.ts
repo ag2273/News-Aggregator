@@ -21,6 +21,7 @@ import { remember } from './boundedCache.js';
 import { parseHTML } from 'linkedom';
 import { Readability } from '@mozilla/readability';
 import { Agent, request } from 'undici';
+import { withRelay } from './fetchRelay.js';
 
 /**
  * Browsers negotiate HTTP/2; Node's built-in `fetch` (undici under the hood) and
@@ -49,6 +50,9 @@ export const h2Agent = new Agent({
   headersTimeout: PAGE_TIMEOUT_MS,
   bodyTimeout: PAGE_TIMEOUT_MS,
 });
+
+/** `h2Agent`, but sending relayed hosts through the fetch relay (see fetchRelay.ts). */
+const h2Dispatcher = withRelay(h2Agent);
 
 /**
  * Hosts that answer 403 over HTTP/2 but 200 over HTTP/1.1 (bbc.com) — the mirror
@@ -200,7 +204,7 @@ export async function fetchPage(
   for (let hop = 0; hop < 5; hop += 1) {
     let res: Awaited<ReturnType<typeof request>>;
     try {
-      res = await request(current, { headers: BROWSER_HEADERS, dispatcher: h2Agent });
+      res = await request(current, { headers: BROWSER_HEADERS, dispatcher: h2Dispatcher });
     } catch {
       // A connection-level failure is worth exactly one fallback attempt.
       const fallback = await fetch(current, { headers: BROWSER_HEADERS, redirect: 'follow' });

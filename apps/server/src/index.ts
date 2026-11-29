@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { serve } from '@hono/node-server';
 import { installPublisherErrorGuard } from './netGuard.js';
+import { installFetchRelay } from './fetchRelay.js';
 import { singleFlight, shouldRefresh } from './serveFast.js';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
@@ -245,6 +246,8 @@ if (loadResendKey()) {
 // (#58): measured, one broken stream was an uncaught exception, the container
 // restarted, and the loop repeated until the app could not load news at all.
 installPublisherErrorGuard();
+// Publishers blocked on this host's network go through a Worker (fetchRelay.ts).
+installFetchRelay();
 
 /**
  * The one place a feed refresh may start (#58).
