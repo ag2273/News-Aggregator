@@ -1,6 +1,6 @@
 # Server on the phone
 
-Since 2026-11-29 the server runs on a OnePlus phone with Debian in a chroot (Linux Deploy), without systemd. The phone opens no ports to the internet: everything goes through the Cloudflare Tunnel `news-phone`.
+Since 2026-11-29 the server runs on an Android phone with Debian in a chroot (Linux Deploy), without systemd. The phone opens no ports to the internet: everything goes through the Cloudflare Tunnel `news-phone`.
 
 | Hostname | Goes to |
 | --- | --- |
@@ -46,8 +46,8 @@ The `deploy` user can do one thing only: run `news-deploy`. Its key is pinned to
 
 ## Going back to Google Cloud
 
-The old server is still on the VM (`35.193.198.82`). It is stopped (`docker stop`) but not deleted. To switch back:
+The old server is still on the Google Cloud VM. It is stopped (`docker stop`) but not deleted. To switch back:
 
 1. Copy `/srv/news-data` from the phone into the `news-aggregator_server-data` volume on the VM.
 2. Run `sudo docker start news-aggregator-server-1`.
-3. In Cloudflare, point `news.nileorbit.com` back to an A record for `35.193.198.82`, with the proxy off.
+3. In Cloudflare, point `news.nileorbit.com` back to an A record for the VM's external IP, with the proxy off.
