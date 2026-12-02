@@ -52,6 +52,13 @@ const JERSEY = {
   awayGk: { bg: '#475569', border: '#94A3B8', text: '#FFFFFF' },
 } as const;
 
+/**
+ * The pitch has a fixed aspect, so its text cannot grow without limit: a five-row
+ * formation (keeper + 4-2-3-1) must still fit in one half on a phone with a large
+ * system font. Larger text is allowed up to this factor.
+ */
+const MAX_FONT_SCALE = 1.15;
+
 const isKeeper = (p: PitchPlayer): boolean => /حارس|goalkeeper|GK/i.test(p.position ?? '');
 
 /**
@@ -103,7 +110,7 @@ function PlayerNode({ player, side, t }: { player: PitchPlayer; side: 'home' | '
         ]}
         accessibilityLabel={`${player.name}${player.shirtNumber === null ? '' : ` رقم ${player.shirtNumber}`}`}
       >
-        <Text style={[styles.jerseyNum, { color: jersey.text }]}>
+        <Text style={[styles.jerseyNum, { color: jersey.text }]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
           {player.shirtNumber === null ? '' : player.shirtNumber}
         </Text>
       </View>
@@ -118,7 +125,7 @@ function PlayerNode({ player, side, t }: { player: PitchPlayer; side: 'home' | '
       ) : player.booked ? (
         <Text style={styles.eventBadge}>🟨</Text>
       ) : null}
-      <Text style={styles.name} numberOfLines={1}>
+      <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
         {player.name}
       </Text>
     </View>
@@ -135,16 +142,22 @@ function PitchHalf({
   t: Theme;
   honestText: string;
 }) {
-  const rows = formationRows(team.players, team.formation);
+  // Rows run keeper → attack. The away half attacks down, so its keeper sits at the top
+  // edge; the home half attacks up, so its rows are reversed and the keeper sits at the
+  // bottom edge instead of on the halfway line.
+  const ordered = formationRows(team.players, team.formation);
+  const rows = team.side === 'home' ? [...ordered].reverse() : ordered;
   const empty = team.players.length === 0;
 
   return (
     <View style={[styles.half, team.side === 'away' && styles.awayHalf]}>
-      <View style={styles.directionTag}>
-        <Text style={styles.directionText} numberOfLines={1}>
+      {/* Each tag sits beside its own keeper (top for away, bottom for home), where the
+          row holds a single centred player and the tag cannot cover anyone. */}
+      <View style={[styles.directionTag, team.side === 'home' ? styles.directionTagHome : styles.directionTagAway]}>
+        <Text style={styles.directionText} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
           {`${team.name}${team.formation ? ` (${team.formation})` : ''}`}
         </Text>
-        <Text style={styles.directionArrow}>{team.side === 'away' ? '↓' : '↑'}</Text>
+        <Text style={styles.directionArrow} maxFontSizeMultiplier={MAX_FONT_SCALE}>{team.side === 'away' ? '↓' : '↑'}</Text>
       </View>
 
       {empty ? (
@@ -269,15 +282,13 @@ const styles = StyleSheet.create({
   halves: { flex: 1, flexDirection: 'column' },
   half: {
     flex: 1,
-    paddingVertical: 6,
+    paddingVertical: 4,
     paddingHorizontal: 10,
-    justifyContent: 'space-between',
     zIndex: 10,
   },
   awayHalf: { borderBottomWidth: 1, borderStyle: 'dashed', borderBottomColor: 'rgba(255,255,255,0.25)' },
   directionTag: {
     position: 'absolute',
-    top: 6,
     left: 8,
     flexDirection: 'row',
     alignItems: 'center',
@@ -291,25 +302,31 @@ const styles = StyleSheet.create({
     zIndex: 30,
     maxWidth: '70%',
   },
+  directionTagAway: { top: 6 },
+  directionTagHome: { bottom: 6 },
   directionText: { fontFamily: 'Cairo_700Bold', fontSize: 9, color: '#CBD5E1' },
   directionArrow: { fontSize: 9, color: '#CBD5E1' },
+  // Every row gets an equal share of the half and centres its players in it, so the
+  // rows always span the half without pushing the last one past the pitch edge.
   formationRow: {
+    flex: 1,
+    minHeight: 0,
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
     width: '100%',
     zIndex: 20,
   },
-  node: { alignItems: 'center', gap: 2, position: 'relative' },
+  node: { alignItems: 'center', gap: 1, position: 'relative' },
   jersey: {
-    width: 27,
-    height: 27,
-    borderRadius: 14,
+    width: 25,
+    height: 25,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
   },
-  jerseyNum: { fontFamily: 'Cairo_700Bold', fontSize: 11 },
+  jerseyNum: { fontFamily: 'Cairo_700Bold', fontSize: 11, lineHeight: 15 },
   captainBadge: {
     position: 'absolute',
     top: -3,
@@ -328,6 +345,9 @@ const styles = StyleSheet.create({
   name: {
     fontFamily: 'Cairo_700Bold',
     fontSize: 9,
+    // Cairo's default line box is ~1.9× the font size; pin it so a label is not
+    // taller than it needs to be.
+    lineHeight: 13,
     color: '#FFFFFF',
     backgroundColor: 'rgba(6,11,8,0.85)',
     paddingHorizontal: 3,
