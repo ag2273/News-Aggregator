@@ -46,6 +46,7 @@ import {
   FILGOAL_BASE,
   type FilGoalMatch,
   type FilGoalLineups,
+  type FilGoalCommentator,
 } from './filgoal.js';
 import { parseMatchEvents, type MatchEvent } from './matchEvents.js';
 import { parseYallakoraGoals, type MatchGoal } from './yallakoraMatch.js';
@@ -290,6 +291,8 @@ const DETAIL_TTL_LIVE_MS = 60 * 1000;
 const DETAIL_TTL_FINAL_MS = 24 * 60 * 60 * 1000;
 export type MatchDetailData = {
   commentator: string | null;
+  /** Every named commentator with FilGoal's person id (the profile link). */
+  commentators: FilGoalCommentator[];
   channel: string | null;
   homeCoach: string | null;
   awayCoach: string | null;
@@ -316,6 +319,8 @@ export async function loadMatchDetail(
   options: { fetchImpl?: typeof fetch } = {},
 ): Promise<{
   commentator: string | null;
+  /** Every named commentator with FilGoal's person id (the profile link). */
+  commentators: FilGoalCommentator[];
   channel: string | null;
   homeCoach: string | null;
   awayCoach: string | null;
@@ -358,6 +363,8 @@ async function fetchMatchDetail(
   options: { fetchImpl?: typeof fetch } = {},
 ): Promise<{
   commentator: string | null;
+  /** Every named commentator with FilGoal's person id (the profile link). */
+  commentators: FilGoalCommentator[];
   channel: string | null;
   homeCoach: string | null;
   awayCoach: string | null;
@@ -383,6 +390,7 @@ async function fetchMatchDetail(
     if (!html) return null;
     return {
       commentator: null,
+      commentators: [],
       channel: match.channel ?? null,
       homeCoach: null,
       awayCoach: null,
@@ -417,6 +425,7 @@ async function fetchMatchDetail(
   if (!detail && !lineups && events.length === 0) return null;
   return {
     commentator: detail?.commentator ?? null,
+    commentators: detail?.commentators ?? [],
     channel: match.channel ?? detail?.channel ?? null,
     homeCoach: detail?.homeCoach ?? null,
     awayCoach: detail?.awayCoach ?? null,

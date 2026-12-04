@@ -282,7 +282,17 @@ export async function fetchFilGoalDay(
  * be read as a local time.
  */
 export interface FilGoalMatchDetail {
+  /** The first named commentator, kept for the screens that show one name. */
   commentator: string | null;
+  /**
+   * Every named commentator, with FilGoal's own person id.
+   *
+   * A match can be carried by several channels (measured: an African Champions
+   * League tie listed an Algerian channel with no commentator first and beIN with
+   * one second), so the first `CommenterName` in the page is not always the one
+   * with a name. The id is what the commentator profile is keyed on.
+   */
+  commentators: FilGoalCommentator[];
   channel: string | null;
   /** Cairo-local kickoff from the payload's own `Date` field. */
   kickoff: string | null;
@@ -290,10 +300,50 @@ export interface FilGoalMatchDetail {
   awayCoach: string | null;
 }
 
+/** One commentator a match page names. */
+export interface FilGoalCommentator {
+  /** FilGoal's person id: `/persons/<id>` is their profile page. */
+  id: string;
+  name: string;
+  /** The channel this commentator is on, translated like the day list's. */
+  channel: string | null;
+}
+
+/**
+ * The commentators in the page's own `TvCoverage` array.
+ *
+ * Only the match's own payload is read: the page also embeds other matches of the
+ * day, and theirs carry `"TvCoverage":null`, but the first array is always the
+ * page's own match (it comes before the embedded list).
+ */
+export function parseFilGoalCommentators(html: string): FilGoalCommentator[] {
+  const raw = html.match(/"TvCoverage"\s*:\s*(\[[^\]]*\])/)?.[1];
+  if (!raw) return [];
+  let rows: unknown;
+  try {
+    rows = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(rows)) return [];
+  const out: FilGoalCommentator[] = [];
+  for (const row of rows as Array<Record<string, unknown>>) {
+    const id = row['CommenterId'];
+    const name = typeof row['CommenterName'] === 'string' ? row['CommenterName'].trim() : '';
+    if ((typeof id !== 'number' && typeof id !== 'string') || !String(id).match(/^\d+$/) || !name) continue;
+    if (out.some((c) => c.id === String(id))) continue;
+    const channel = typeof row['TvChannelName'] === 'string' ? row['TvChannelName'] : null;
+    out.push({ id: String(id), name, channel: filGoalChannel(channel) });
+  }
+  return out;
+}
+
 /** Read the embedded JSON of a FilGoal match page. */
 export function parseFilGoalDetail(html: string): FilGoalMatchDetail | null {
   if (!html) return null;
-  const commentator = html.match(/"CommenterName"\s*:\s*"([^"]*)"/)?.[1]?.trim() ?? null;
+  const commentators = parseFilGoalCommentators(html);
+  const commentator =
+    commentators[0]?.name ?? html.match(/"CommenterName"\s*:\s*"([^"]*)"/)?.[1]?.trim() ?? null;
   const channelRaw = html.match(/"TvChannelName"\s*:\s*"([^"]*)"/)?.[1]?.trim() ?? null;
   // `Date` is the local kickoff; `StartAt` is UTC and three hours earlier.
   const dateRaw = html.match(/"Date"\s*:\s*"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/)?.[1] ?? null;
@@ -304,6 +354,7 @@ export function parseFilGoalDetail(html: string): FilGoalMatchDetail | null {
   if (nothing) return null;
   return {
     commentator: commentator && commentator !== 'null' ? commentator : null,
+    commentators,
     channel: filGoalChannel(channelRaw),
     kickoff: dateRaw ? dateRaw.slice(11, 16) : null,
     homeCoach: homeCoach && homeCoach !== 'null' ? homeCoach : null,

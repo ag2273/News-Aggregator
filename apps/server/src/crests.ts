@@ -80,6 +80,9 @@ function evictIfNeeded(): void {
 export function defaultLogoUrl(key: string): string | null {
   const m = key.match(/^filgoal:(\d+)$/);
   if (m) return `https://semedia.filgoal.com/Photos/Team/Medium/${m[1]}.png`;
+  // A commentator's photo (see commentators.ts) uses the same media host.
+  const person = key.match(/^filgoal-person:(\d+)$/);
+  if (person) return `https://semedia.filgoal.com/Photos/Person/Medium/${person[1]}.png`;
   return null;
 }
 
