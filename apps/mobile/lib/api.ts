@@ -905,6 +905,11 @@ export interface MatchEvent {
 
 export interface MatchDetail {
   commentator: string | null;
+  /**
+   * Every named commentator with the source's person id, which opens the
+   * commentator page. Older servers do not send it.
+   */
+  commentators?: Array<{ id: string; name: string; channel: string | null }>;
   channel: string | null;
   homeCoach: string | null;
   awayCoach: string | null;
@@ -973,6 +978,48 @@ export async function fetchMatch(
       data: { match: FootballMatch; detail: MatchDetail | null; news: MatchNews[]; unavailable: boolean };
     }
   ).data;
+}
+
+/** One match on a commentator's page. */
+export interface CommentatorMatch {
+  matchId: string;
+  /** Cairo day the match is listed on, passed to the match screen. */
+  date: string;
+  kickoff: string | null;
+  home: string;
+  away: string;
+  competitionId: string;
+  competitionName: string;
+  homeLogo: string | null;
+  awayLogo: string | null;
+  channel: string | null;
+  /** Known only when the server holds that day; null otherwise. */
+  status: 'upcoming' | 'live' | 'finished' | null;
+  homeScore: number | null;
+  awayScore: number | null;
+}
+
+/** A commentator's profile. Every field a source does not publish is null. */
+export interface CommentatorPage {
+  profile: {
+    id: string;
+    name: string | null;
+    photo: string | null;
+    nationality: string | null;
+    age: number | null;
+    bio: string | null;
+    bioSource: { name: string; url: string } | null;
+  };
+  /** Announced matches from now through the next seven days. */
+  upcoming: CommentatorMatch[];
+  /** The latest matches the server recorded them on. */
+  recent: CommentatorMatch[];
+}
+
+export async function fetchCommentator(id: string): Promise<CommentatorPage> {
+  const res = await apiFetch(`${API_BASE}/api/football/commentators/${encodeURIComponent(id)}`);
+  if (!res.ok) throw await apiError(res);
+  return ((await res.json()) as { data: CommentatorPage }).data;
 }
 
 export async function fetchStandings(competitionId: string): Promise<{ unavailable: boolean; tables: StandingsTable[] }> {

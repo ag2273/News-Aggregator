@@ -260,9 +260,30 @@ export default function MatchCenterScreen() {
 
               {/* The channel and the commentator, when the provider published
                   them. Omitted, never blank. */}
-              {match.channel || detail?.commentator ? (
+              {/* A commentator with a source id is a button that opens their page
+                  (approved preview, #84): green outline, mic, small chevron. */}
+              {detail?.commentators?.length ? (
+                <View style={styles.commentatorRow}>
+                  {detail.commentators.map((c) => (
+                    <TouchableOpacity
+                      key={c.id}
+                      onPress={() => router.push({ pathname: '/commentator/[id]', params: { id: c.id } })}
+                      style={[styles.commentatorChip, { backgroundColor: t.accentSoft, borderColor: t.accent }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${c.name} — صفحة المعلق`}
+                    >
+                      <Ionicons name="mic-outline" size={16} color={t.accent} />
+                      <Text style={[styles.commentatorName, { color: t.textPrimary }]} numberOfLines={1}>
+                        {c.name}
+                      </Text>
+                      <Ionicons name="chevron-back" size={14} color={t.textMuted} />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : null}
+              {match.channel || (detail?.commentator && !detail?.commentators?.length) ? (
                 <View style={styles.heroFacts}>
-                  {detail?.commentator ? (
+                  {detail?.commentator && !detail?.commentators?.length ? (
                     <Text style={[styles.heroFact, { color: t.textSecondary }]} numberOfLines={1}>
                       {`🎙 ${detail.commentator}`}
                     </Text>
@@ -571,6 +592,17 @@ const styles = StyleSheet.create({
   },
   liveDot: { width: 6, height: 6, borderRadius: 3 },
   liveText: { fontFamily: 'Cairo_700Bold', fontSize: 10 },
+  commentatorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  commentatorChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  commentatorName: { fontFamily: 'Cairo_700Bold', fontSize: 14, flexShrink: 1 },
   heroFacts: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'center' },
   heroFact: { fontFamily: 'Cairo_400Regular', fontSize: 11 },
   watchBtn: {

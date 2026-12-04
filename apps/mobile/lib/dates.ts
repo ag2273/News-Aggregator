@@ -37,3 +37,21 @@ export function ribbonLabel(offset: number, date: string): string {
 export function toArabicDigits(input: string): string {
   return input.replace(/[0-9]/g, (d) => String.fromCharCode(0x0660 + Number(d)));
 }
+
+/** `21 ديسمبر` from `YYYY-MM-DD`, Western digits like the match cards. */
+export function dayMonth(date: string): string {
+  return `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1] ?? ''}`;
+}
+
+/**
+ * The day part of a commentator-page match card, in the app's Egyptian wording:
+ * النهارده / بكره / امبارح, otherwise the weekday and the date.
+ */
+export function matchDayLabel(date: string, today: string = cairoDay(0)): string {
+  const diff = Math.round((Date.parse(`${date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+  if (diff === 0) return 'النهارده';
+  if (diff === 1) return 'بكره';
+  if (diff === -1) return 'امبارح';
+  const weekday = WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()] ?? '';
+  return `${weekday} ${dayMonth(date)}`;
+}
