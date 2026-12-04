@@ -161,6 +161,15 @@ import {
 } from './footballStore.js';
 import { pollFootball } from './footballPush.js';
 import { getMatchWatches, pollMatchWatches, unwatchMatch, watchMatch } from './matchWatch.js';
+import {
+  ageFrom,
+  assignmentsFor,
+  loadCommentatorProfile,
+  recordAssignment,
+  scanCommentatorAssignments,
+  SCAN_INTERVAL_MS,
+  type Assignment,
+} from './commentators.js';
 import { crestCacheStats, getCrest, registerLogoSource } from './crests.js';
 import { getSourceIcon } from './sourceIcons.js';
 import { buildTeamPage } from './teamPage.js';
@@ -363,6 +372,20 @@ if (process.env['NODE_ENV'] !== 'test') {
       console.error('[football] poll failed:', err),
     );
   }, 60 * 1000);
+  // Commentator index: today's and tomorrow's match pages, a few times a day.
+  // FilGoal names commentators on match day, so a slow cadence is enough.
+  const scanState: { running: Promise<unknown> | null } = { running: null };
+  const commentatorScan = (): void => {
+    singleFlight(
+      () =>
+        scanCommentatorAssignments({ loadDayFn: (d) => loadDay(d), todayFn: (ms) => todayCairo(ms) }).then((r) =>
+          console.log(`[commentators] scan read ${r.checked} pages, ${r.found} with a commentator`),
+        ),
+      scanState,
+    ).promise.catch((err) => console.error('[commentators] scan failed:', err));
+  };
+  setTimeout(commentatorScan, 2 * 60 * 1000).unref?.();
+  setInterval(commentatorScan, SCAN_INTERVAL_MS);
 }
 // Twice-daily digest at 09:00 and 18:00 Cairo. Idempotent per slot, so a restart
 // never double-builds, and a failure keeps the previous digest.
@@ -1812,12 +1835,73 @@ app.get('/api/football/matches/:id', async (c) => {
   // The stale-detail cache added in #60 was rolled back with the device cache (#59) by
   // user decision: "the situation before it was better". This is the plain fetch.
   const detail = await loadMatchDetail(match).catch(() => null);
+  // The page was fetched anyway, so the commentator index learns from it for free.
+  if (detail && match.dataSource === 'filgoal') recordAssignment(match, day.date, detail.commentators);
   return c.json({
     data: {
       match,
       detail,
       news: relatedNews(match.home, match.away, { competitionId: match.competitionId }),
       unavailable: day.unavailable,
+    },
+  });
+});
+
+/**
+ * A commentator's profile and their matches (see commentators.ts).
+ *
+ * `id` is FilGoal's person id, which the match screen gets from `detail.commentators`.
+ * Every field is what a source published; a field no source has is null, and the
+ * screen leaves it out. `upcoming` holds the matches already announced within the
+ * next seven days (FilGoal names commentators on match day), `recent` the latest
+ * matches our own index saw them on.
+ */
+app.get('/api/football/commentators/:id', async (c) => {
+  const id = c.req.param('id');
+  if (!/^\d{1,10}$/.test(id)) return c.json({ error: 'bad id' }, 400);
+  const profile = await loadCommentatorProfile(id).catch(() => null);
+  const { upcoming, recent } = assignmentsFor(id);
+  if (!profile && upcoming.length === 0 && recent.length === 0) {
+    return c.json({ error: 'commentator not found' }, 404);
+  }
+  // A profile page that failed to load still has a name: the one the match page used.
+  const knownName = [...upcoming, ...recent][0]?.commentators.find((x) => x.id === id)?.name ?? null;
+  const toRow = (a: Assignment) => {
+    // Status and score come from the day we already hold, when we hold it; nothing
+    // is fetched for them.
+    const live = getDayForMatchDetail(a.date)?.matches.find((m) => m.id === a.matchId) ?? null;
+    return {
+      matchId: a.matchId,
+      date: a.date,
+      kickoff: a.kickoff,
+      home: a.home,
+      away: a.away,
+      competitionId: a.competitionId,
+      competitionName: a.competitionName,
+      homeLogo: a.homeLogo,
+      awayLogo: a.awayLogo,
+      channel: a.commentators.find((x) => x.id === id)?.channel ?? null,
+      status: live?.status ?? null,
+      homeScore: live?.homeScore ?? null,
+      awayScore: live?.awayScore ?? null,
+    };
+  };
+  return c.json({
+    data: {
+      profile: profile
+        ? { ...profile, age: ageFrom(profile.birthDate) }
+        : {
+            id,
+            name: knownName,
+            photo: null,
+            nationality: null,
+            birthDate: null,
+            age: null,
+            bio: null,
+            bioSource: null,
+          },
+      upcoming: upcoming.map(toRow),
+      recent: recent.map(toRow),
     },
   });
 });
