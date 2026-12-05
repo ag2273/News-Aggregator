@@ -26,6 +26,9 @@ import {
   buildJwtAssertion,
   getAccessToken,
   buildFcmMessage,
+  buildDigestMessage,
+  buildMatchMessage,
+  buildWatchMessage,
   isDeadTokenResponse,
   sendFcmMessage,
   runWithConcurrency,
@@ -309,8 +312,21 @@ describe('push: FCM payload', () => {
     const msg = buildFcmMessage(article(false, 'a2'), 'device-token');
     expect(msg.notification.title).toBe('اليوم السابع');
     expect(msg.notification.body).toBe('خبر عادي');
-    expect(msg.android.priority).toBe('normal');
+    // High delivery priority so Doze / Samsung app sleep cannot hold it back;
+    // the quiet news channel keeps it from popping up like breaking news.
+    expect(msg.android.priority).toBe('high');
     expect(msg.android.notification.channel_id).toBe(CHANNEL_NEWS);
+  });
+
+  it('sends every kind of notification with high delivery priority', () => {
+    const msgs = [
+      buildFcmMessage(article(false, 'k1'), 't', { keyword: 'الأهلي' }),
+      buildDigestMessage('t', { count: 3, slot: 'am' }),
+      buildMatchMessage('t', { kind: 'kickoff', home: 'أ', away: 'ب' }),
+      buildWatchMessage('t', { title: 'x', body: 'y', kind: 'sub', matchId: 'm', date: '2026-12-05', urgent: false }),
+    ];
+    for (const m of msgs) expect(m.android.priority).toBe('high');
+    expect(msgs[2]!.android.notification.channel_id).toBe('football');
   });
 
   it('treats UNREGISTERED and INVALID_ARGUMENT as dead tokens', () => {
