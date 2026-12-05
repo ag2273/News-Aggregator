@@ -17,6 +17,7 @@ import { palette } from '../constants/colors';
 import type { Theme } from '../constants/colors';
 import { useAuth } from '../lib/auth';
 import { VerifyBanner } from '../components/VerifyBanner';
+import { BatteryOptimizationCard } from '../components/BatteryOptimizationCard';
 import {
   PushError,
   getPermissionStatus,
@@ -38,7 +39,8 @@ type DeviceState =
   | { status: 'error'; kind: PushFailureKind };
 
 export default function SettingsScreen() {
-  const t: Theme = useColorScheme() === 'dark' ? palette.dark : palette.light;
+  const dark = useColorScheme() === 'dark';
+  const t: Theme = dark ? palette.dark : palette.light;
 
   const { user, token, loading: authLoading, emailVerified } = useAuth();
 
@@ -292,6 +294,9 @@ export default function SettingsScreen() {
                     </TouchableOpacity>
                   ) : null}
                 </View>
+
+                {/* Android battery optimisation can stop pushes entirely (Samsung). */}
+                {enabled ? <BatteryOptimizationCard t={t} dark={dark} /> : null}
 
                 <Text style={[styles.sectionLabel, { color: t.textMuted }]}>
                   ما الذي تصلك إشعاراته؟
