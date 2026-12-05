@@ -47,6 +47,13 @@ export const CHANNEL_BREAKING = 'breaking';
 export const CHANNEL_NEWS = 'news';
 /** The twice-daily digest; default importance, never breaking. */
 export const CHANNEL_DIGEST = 'digest';
+/**
+ * Match alerts (followed teams and followed matches). The server always sent
+ * `channel_id: 'football'`, but the app never created it, so Android filed goal
+ * alerts under the FCM fallback channel ("Miscellaneous") at default importance:
+ * no heads-up, and easy to miss or mute by accident.
+ */
+export const CHANNEL_FOOTBALL = 'football';
 
 // Foreground presentation: show the banner and play the sound.
 Notifications.setNotificationHandler({
@@ -59,7 +66,7 @@ Notifications.setNotificationHandler({
 });
 
 /**
- * Create the three notification channels. Breaking news arrives on a
+ * Create the four notification channels. Breaking news arrives on a
  * high-importance channel so it can heads-up; everything else is default.
  * Safe to call repeatedly.
  */
@@ -86,6 +93,13 @@ export async function ensureNotificationChannels(): Promise<void> {
       description: 'خلاصة مرتين في اليوم: ٩ صباحًا و٦ مساءً',
       importance: Notifications.AndroidImportance.DEFAULT,
       lightColor: '#22C55E',
+    });
+    await Notifications.setNotificationChannelAsync(CHANNEL_FOOTBALL, {
+      name: 'المباريات',
+      description: 'أهداف وبداية ونهاية المباريات التي تتابعها',
+      importance: Notifications.AndroidImportance.HIGH,
+      lightColor: '#34D399',
+      vibrationPattern: [0, 250, 250, 250],
     });
   } catch (err) {
     // Channels are an Android nicety; never block registration on them.

@@ -39,6 +39,20 @@ export const FCM_API_BASE = 'https://fcm.googleapis.com/v1/projects';
 /** Android channels created on the device (see lib/notifications.ts). */
 export const CHANNEL_BREAKING = 'breaking';
 export const CHANNEL_NEWS = 'news';
+export const CHANNEL_FOOTBALL = 'football';
+
+/**
+ * FCM delivery priority for every message this server sends.
+ *
+ * Always 'high'. Every message here is a user-visible notification, which is
+ * exactly what Firebase says high priority is for. 'normal' messages are held
+ * while the phone is in Doze, and Samsung (One UI) and other vendors put idle
+ * apps to sleep much sooner than stock Android, so 'normal' pushes arrived hours
+ * late or, in practice, not at all. How loud a notification is on the phone is
+ * decided by its CHANNEL (breaking = heads-up, news/digest = quiet), not by this.
+ * https://firebase.google.com/docs/cloud-messaging/android/message-priority
+ */
+export const DELIVERY_PRIORITY = 'high' as const;
 
 /** 'urgent' = breaking news only, 'all' = every newly ingested article. */
 export type PushMode = 'urgent' | 'all';
@@ -411,8 +425,9 @@ export interface FcmMessage {
 
 /**
  * One FCM v1 message for one article.
- * Breaking news goes to the high-importance channel with high priority; every
- * other article uses the default-importance channel.
+ * Breaking news goes to the high-importance channel; every other article uses
+ * the default-importance channel. Delivery priority is always high (see
+ * DELIVERY_PRIORITY), so neither is held back while the phone sleeps.
  */
 export function buildFcmMessage(
   article: Article,
@@ -432,7 +447,7 @@ export function buildFcmMessage(
     notification: { title, body: article.title },
     data: { articleId: article.id, ...(isKeyword ? { keyword: options.keyword! } : {}) },
     android: {
-      priority: !isKeyword && article.isBreaking ? 'high' : 'normal',
+      priority: DELIVERY_PRIORITY,
       notification: {
         channel_id: !isKeyword && article.isBreaking ? CHANNEL_BREAKING : CHANNEL_NEWS,
         color: '#22C55E',
@@ -733,8 +748,9 @@ export function buildDigestMessage(
     },
     data: { digest: '1', slot: summary.slot },
     android: {
-      // Never `breaking` importance: a digest is not an emergency.
-      priority: 'normal',
+      // Never the `breaking` channel: a digest is not an emergency. High delivery
+      // priority only makes sure it arrives; the digest channel keeps it quiet.
+      priority: DELIVERY_PRIORITY,
       notification: { channel_id: CHANNEL_DIGEST, color: '#22C55E' },
     },
   };
@@ -806,8 +822,8 @@ export function buildMatchMessage(
     // Its own channel, so a reader can mute football without muting the news.
     data: { football: '1', kind: event.kind },
     android: {
-      priority: event.kind === 'goal' ? 'high' : 'normal',
-      notification: { channel_id: 'football', color: '#34D399' },
+      priority: DELIVERY_PRIORITY,
+      notification: { channel_id: CHANNEL_FOOTBALL, color: '#34D399' },
     },
   };
 }
@@ -870,8 +886,8 @@ export function buildWatchMessage(token: string, push: WatchPush): FcmMessage {
     // `matchId` + `date` let a tap open the match centre directly.
     data: { football: '1', kind: push.kind, matchId: push.matchId, date: push.date },
     android: {
-      priority: push.urgent ? 'high' : 'normal',
-      notification: { channel_id: 'football', color: '#34D399' },
+      priority: DELIVERY_PRIORITY,
+      notification: { channel_id: CHANNEL_FOOTBALL, color: '#34D399' },
     },
   };
 }
