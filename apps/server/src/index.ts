@@ -189,7 +189,7 @@ import {
   type DigestSlot,
 } from './digestStore.js';
 import { TOPIC_IDS, type TopicId } from './digestAi.js';
-import { startDigestScheduler, tick as digestTick } from './digestScheduler.js';
+import { startDigestScheduler, tick as digestTick, state as digestState } from './digestScheduler.js';
 import {
   hashPassword,
   verifyPassword,
@@ -1600,6 +1600,27 @@ app.put('/api/digest/topics', async (c) => {
   if (!Array.isArray(body.topics)) return c.json({ error: 'topics must be an array' }, 400);
   const clean = body.topics.filter((t): t is TopicId => typeof t === 'string');
   return c.json({ data: { topics: setTopics(userId, clean) } });
+});
+
+/**
+ * Operator view of the digest: which slot the app is showing, and what the last
+ * build attempts did and why they failed. Since attempts live in memory, a
+ * restart clears the list; the failure lines are also in the server log.
+ */
+app.get('/admin/digest', (c) => {
+  const denied = guardAdmin(c);
+  if (denied) {
+    if (denied.status === 401) adminChallenge(c);
+    return denied;
+  }
+  const digest = latestDigest();
+  return c.json({
+    data: {
+      serving: digest ? { slot: digest.slot, builtAt: new Date(digest.builtAt).toISOString() } : null,
+      running: digestState.running,
+      attempts: digestState.history.map((h) => ({ ...h, at: new Date(h.at).toISOString() })),
+    },
+  });
 });
 
 /** Build one digest now. Operator-only in spirit: it costs money per call. */
