@@ -23,18 +23,47 @@ import { digestForTopics, topicsFor } from './digestStore.js';
 /** How often the ticker checks. One minute is cheap and makes 09:00 exact. */
 export const TICK_MS = 60 * 1000;
 
+/**
+ * How long a failed slot waits before the next attempt. Waiting for the next slot
+ * instead (the old rule) meant one bad model call left the app on the same digest
+ * for half a day, and on a run of failures for days. Each attempt costs model
+ * calls, so not every minute.
+ */
+export const RETRY_MS = 30 * 60 * 1000;
+
+/** What the last build attempt did, for the operator page. */
+export interface DigestAttempt {
+  slot: string;
+  at: number;
+  action: 'built' | 'failed';
+  reason?: string;
+}
+
 /** Never build twice for the same slot. */
 export interface SchedulerState {
   /** The last slot key we attempted, so a failure is not retried every minute. */
   lastAttempt: string | null;
+  /** When that attempt started. A failed slot is tried again after RETRY_MS. */
+  lastAttemptAt: number;
+  /** The newest attempts, newest first, for /admin/digest. */
+  history: DigestAttempt[];
   /** Set while a build is in flight, so a slow run cannot overlap the next tick. */
   running: boolean;
 }
 
-export const state: SchedulerState = { lastAttempt: null, running: false };
+export const state: SchedulerState = { lastAttempt: null, lastAttemptAt: 0, history: [], running: false };
+
+const HISTORY_MAX = 20;
+
+function remember(attempt: DigestAttempt): void {
+  state.history.unshift(attempt);
+  if (state.history.length > HISTORY_MAX) state.history.length = HISTORY_MAX;
+}
 
 export function _resetScheduler(): void {
   state.lastAttempt = null;
+  state.lastAttemptAt = 0;
+  state.history = [];
   state.running = false;
 }
 
@@ -71,12 +100,15 @@ export async function tick(
   const hasSlot = options.hasSlot ?? ((key: string) => digestForSlot(key) !== null);
   if (hasSlot(due.key)) return { action: 'skipped', reason: 'already built for this slot' };
 
-  // A failed attempt is not retried on every tick: the previous digest is served
-  // until the next slot, which is the documented behaviour.
-  if (state.lastAttempt === due.key) return { action: 'skipped', reason: 'already attempted' };
+  // A failed attempt is not retried on every tick, but it is retried: the previous
+  // digest is served meanwhile.
+  if (state.lastAttempt === due.key && now - state.lastAttemptAt < RETRY_MS) {
+    return { action: 'skipped', reason: 'already attempted, retrying later' };
+  }
 
   state.running = true;
   state.lastAttempt = due.key;
+  state.lastAttemptAt = now;
   try {
     const apiKey = options.apiKey === undefined ? loadApiKey() : options.apiKey;
     const articles = (options.articles ?? getFeedArticles)();
@@ -111,16 +143,16 @@ export async function tick(
           console.error('[digest] notification failed:', err);
         }
       }
+      remember({ slot: due.key, at: now, action: 'built' });
       return { action: 'built', slot: due.slot };
     }
+    remember({ slot: due.key, at: now, action: 'failed', reason: describeBuild(result, due.slot) });
     return { action: 'failed', slot: due.slot, reason: result.error };
   } catch (err) {
     console.error('[digest] build threw:', err);
-    return {
-      action: 'failed',
-      slot: due.slot,
-      reason: err instanceof Error ? err.message.slice(0, 120) : 'unknown',
-    };
+    const reason = err instanceof Error ? err.message.slice(0, 120) : 'unknown';
+    remember({ slot: due.key, at: now, action: 'failed', reason: `build threw: ${reason}` });
+    return { action: 'failed', slot: due.slot, reason };
   } finally {
     state.running = false;
   }

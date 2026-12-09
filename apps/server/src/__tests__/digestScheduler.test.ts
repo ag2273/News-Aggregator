@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tick, _resetScheduler, state, TICK_MS } from '../digestScheduler.js';
+import { tick, _resetScheduler, state, TICK_MS, RETRY_MS } from '../digestScheduler.js';
 import {
   saveDigest,
   latestDigest,
@@ -133,6 +133,22 @@ describe('digestScheduler', () => {
     expect(again.action).toBe('skipped');
     expect(again.reason).toContain('already attempted');
     expect(called).toBe(1);
+  });
+
+  it('retries a failed slot after the retry wait instead of the next slot', async () => {
+    let called = 0;
+    const build = async () => {
+      called += 1;
+      return called === 1 ? failing : builtSlot('2026-11-21T09:00');
+    };
+    await tick({ now: MORNING, build, notify: false });
+    expect((await tick({ now: MORNING + RETRY_MS - 60_000, build, notify: false })).action).toBe('skipped');
+    const retried = await tick({ now: MORNING + RETRY_MS, build, notify: false });
+    expect(retried.action).toBe('built');
+    expect(called).toBe(2);
+    // The operator page sees both attempts, newest first, with the failure reason.
+    expect(state.history.map((h) => h.action)).toEqual(['built', 'failed']);
+    expect(state.history[1]?.reason).toContain('every model call failed');
   });
 
   it('never overlaps two builds', async () => {
