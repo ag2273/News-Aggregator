@@ -27,7 +27,7 @@ import { FloatingDock } from '../components/FloatingDock';
 import { VerifyBanner } from '../components/VerifyBanner';
 import { FirstRunPrivacyNotice } from '../components/FirstRunPrivacyNotice';
 import { useArticleSheet } from '../components/ArticleSheet';
-import { isFeedStale } from '../lib/feedRefresh';
+import { FEED_POLL_MS, isFeedStale, mergeFreshPage } from '../lib/feedRefresh';
 
 const PAGE_SIZE = 30;
 const AR_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -78,6 +78,10 @@ export default function FeedScreen() {
   // When the first page was last fetched, for the refresh on return (see feedRefresh).
   const lastLoadedAtRef = useRef<number | null>(null);
   const firstIdRef = useRef<string | null>(null);
+  // Read by the in-place refresh, which runs from a timer.
+  const articlesRef = useRef<Article[]>([]);
+  const deckIndexRef = useRef(0);
+  const activeCategoryRef = useRef<string | null>(null);
   // A match the reader cares about is running: the dock's football tab shows a dot.
   // It was a pulsing dot on a header button; that button moved into the dock
   // (#31), so the signal moved with it.
@@ -89,7 +93,13 @@ export default function FeedScreen() {
     [clusters],
   );
 
-  const load = useCallback(async (replace: boolean) => {
+  /**
+   * 'replace': first page, back to the top when the lead story changed (first
+   * load, retry, return to the app). 'merge': first page folded into the deck
+   * without moving the reader (refresh while home is open). 'more': next page.
+   */
+  const load = useCallback(async (mode: 'replace' | 'merge' | 'more') => {
+    const replace = mode !== 'more';
     try {
       const offset = replace ? 0 : offsetRef.current;
       const floor = beginPageFetch();
@@ -113,7 +123,19 @@ export default function FeedScreen() {
           setClusters((prev) => ({ ...prev, ...next }));
         })
         .catch(() => {});
-      if (replace) {
+      if (mode === 'merge') {
+        lastLoadedAtRef.current = Date.now();
+        const merged = mergeFreshPage(
+          articlesRef.current,
+          data,
+          deckIndexRef.current,
+          activeCategoryRef.current,
+        );
+        setArticles(merged.articles);
+        setDeckIndex(merged.index);
+        offsetRef.current = merged.replaced ? data.length : offsetRef.current + merged.added;
+        if (merged.replaced) firstIdRef.current = data[0]?.id ?? null;
+      } else if (replace) {
         lastLoadedAtRef.current = Date.now();
         setArticles(data);
         offsetRef.current = data.length;
@@ -129,7 +151,7 @@ export default function FeedScreen() {
         });
         offsetRef.current += data.length;
       }
-      hasMoreRef.current = data.length === PAGE_SIZE;
+      if (mode !== 'merge') hasMoreRef.current = data.length === PAGE_SIZE;
       setError(null);
     } catch (err) {
       setError(
@@ -172,28 +194,43 @@ export default function FeedScreen() {
   );
 
   useEffect(() => {
-    load(true).finally(() => setLoading(false));
+    load('replace').finally(() => setLoading(false));
   }, [load]);
+
+  articlesRef.current = articles;
+  deckIndexRef.current = deckIndex;
+  activeCategoryRef.current = activeCategory;
 
   // Fetch again when the reader comes back to a stale feed: the app returning to
   // the foreground, or home regaining focus from a screen pushed on top of it.
   // Without this the screen kept the stories of its first load for as long as
   // the app stayed alive in the background.
-  const refreshIfStale = useCallback(() => {
-    if (isFeedStale(lastLoadedAtRef.current)) {
-      // Mark now so a focus and a foreground event together fetch only once.
-      lastLoadedAtRef.current = Date.now();
-      void load(true);
-    }
-  }, [load]);
+  const refreshIfStale = useCallback(
+    (mode: 'replace' | 'merge') => {
+      if (isFeedStale(lastLoadedAtRef.current)) {
+        // Mark now so a focus and a foreground event together fetch only once.
+        lastLoadedAtRef.current = Date.now();
+        void load(mode);
+      }
+    },
+    [load],
+  );
 
+  // And while home stays open: a timer looks every minute and folds new stories
+  // in once the feed is stale, without moving the card the reader is on.
   useFocusEffect(
     useCallback(() => {
-      refreshIfStale();
+      refreshIfStale('replace');
       const sub = AppState.addEventListener('change', (state) => {
-        if (state === 'active') refreshIfStale();
+        if (state === 'active') refreshIfStale('replace');
       });
-      return () => sub.remove();
+      const timer = setInterval(() => {
+        if (AppState.currentState === 'active') refreshIfStale('merge');
+      }, FEED_POLL_MS);
+      return () => {
+        sub.remove();
+        clearInterval(timer);
+      };
     }, [refreshIfStale]),
   );
 
@@ -205,7 +242,7 @@ export default function FeedScreen() {
   const loadMore = useCallback(async () => {
     if (!hasMoreRef.current || loadingMore) return;
     setLoadingMore(true);
-    await load(false);
+    await load('more');
     setLoadingMore(false);
   }, [load, loadingMore]);
 
@@ -246,7 +283,7 @@ export default function FeedScreen() {
           <Text style={[styles.errorText, { color: t.breaking }]}>{error}</Text>
           <TouchableOpacity
             style={[styles.retryBtn, { backgroundColor: t.pillActiveBg }]}
-            onPress={() => load(true)}
+            onPress={() => load('replace')}
           >
             <Text style={[styles.retryText, { color: t.pillActiveText }]}>إعادة المحاولة</Text>
           </TouchableOpacity>

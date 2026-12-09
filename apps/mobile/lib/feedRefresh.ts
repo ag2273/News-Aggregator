@@ -18,3 +18,41 @@ export function isFeedStale(lastLoadedAt: number | null, now: number = Date.now(
   if (lastLoadedAt === null) return false; // the first load is still running
   return now - lastLoadedAt >= FEED_STALE_MS;
 }
+
+/** While home stays open in the foreground, look for new stories this often. */
+export const FEED_POLL_MS = 60_000;
+
+interface HasId {
+  id: string;
+  category?: string;
+}
+
+/**
+ * Put a fresh first page into a deck the reader is in the middle of.
+ *
+ * At the top of the deck (index 0) the fresh page simply replaces the old one, so
+ * the newest story is the one on screen. Further down, the stories the reader has
+ * not seen yet go in front and the index moves by the same amount, so the card
+ * under the reader's thumb stays the same card. `category` is the active pill:
+ * the index counts only the stories that pill shows.
+ */
+export function mergeFreshPage<T extends HasId>(
+  current: T[],
+  fresh: T[],
+  index: number,
+  category: string | null,
+): { articles: T[]; index: number; added: number; replaced: boolean } {
+  if (index <= 0 || current.length === 0) {
+    return { articles: fresh, index: 0, added: fresh.length, replaced: true };
+  }
+  const seen = new Set(current.map((a) => a.id));
+  const newcomers = fresh.filter((a) => !seen.has(a.id));
+  const shownNew =
+    category === null ? newcomers.length : newcomers.filter((a) => a.category === category).length;
+  return {
+    articles: [...newcomers, ...current],
+    index: index + shownNew,
+    added: newcomers.length,
+    replaced: false,
+  };
+}
