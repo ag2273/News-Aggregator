@@ -27,6 +27,7 @@ import { FloatingDock } from '../components/FloatingDock';
 import { VerifyBanner } from '../components/VerifyBanner';
 import { FirstRunPrivacyNotice } from '../components/FirstRunPrivacyNotice';
 import { useArticleSheet } from '../components/ArticleSheet';
+import { isFeedStale } from '../lib/feedRefresh';
 
 const PAGE_SIZE = 30;
 const AR_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -74,6 +75,9 @@ export default function FeedScreen() {
 
   const offsetRef = useRef(0);
   const hasMoreRef = useRef(true);
+  // When the first page was last fetched, for the refresh on return (see feedRefresh).
+  const lastLoadedAtRef = useRef<number | null>(null);
+  const firstIdRef = useRef<string | null>(null);
   // A match the reader cares about is running: the dock's football tab shows a dot.
   // It was a pulsing dot on a header button; that button moved into the dock
   // (#31), so the signal moved with it.
@@ -110,9 +114,14 @@ export default function FeedScreen() {
         })
         .catch(() => {});
       if (replace) {
+        lastLoadedAtRef.current = Date.now();
         setArticles(data);
         offsetRef.current = data.length;
-        setDeckIndex(0);
+        // Back to the top only when there is something new there; a refresh that
+        // brings the same lead story leaves the reader where they were.
+        const firstId = data[0]?.id ?? null;
+        if (firstId !== firstIdRef.current) setDeckIndex(0);
+        firstIdRef.current = firstId;
       } else {
         setArticles((prev) => {
           const seen = new Set(prev.map((a) => a.id));
@@ -165,6 +174,28 @@ export default function FeedScreen() {
   useEffect(() => {
     load(true).finally(() => setLoading(false));
   }, [load]);
+
+  // Fetch again when the reader comes back to a stale feed: the app returning to
+  // the foreground, or home regaining focus from a screen pushed on top of it.
+  // Without this the screen kept the stories of its first load for as long as
+  // the app stayed alive in the background.
+  const refreshIfStale = useCallback(() => {
+    if (isFeedStale(lastLoadedAtRef.current)) {
+      // Mark now so a focus and a foreground event together fetch only once.
+      lastLoadedAtRef.current = Date.now();
+      void load(true);
+    }
+  }, [load]);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshIfStale();
+      const sub = AppState.addEventListener('change', (state) => {
+        if (state === 'active') refreshIfStale();
+      });
+      return () => sub.remove();
+    }, [refreshIfStale]),
+  );
 
   // A new category starts the deck over.
   useEffect(() => {
