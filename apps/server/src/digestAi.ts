@@ -10,6 +10,7 @@
 // every request so the provider is asked to retain nothing and train on nothing.
 
 import fs from 'node:fs';
+import { geminiProvider, notePrimaryStatus, primaryPaused, type AiProvider } from './aiProviders.js';
 
 export const DEFAULT_API_BASE = 'https://api.commandcode.ai/provider/v1';
 export const DEFAULT_MODEL = 'z-ai/glm-5.3-flash';
@@ -169,16 +170,42 @@ export async function analyzeStory(
     fetchImpl?: typeof fetch;
     model?: string;
     baseUrl?: string;
+    /** Used when Command Code has no key or fails. Default: Gemini when its key exists; null for none. */
+    fallback?: AiProvider | null;
   } = {},
 ): Promise<AiCallResult> {
   const apiKey = options.apiKey === undefined ? loadApiKey() : options.apiKey;
-  if (!apiKey) return { verdict: null, error: 'no API key' };
+  const fallback = options.fallback === undefined ? geminiProvider() : options.fallback;
   const fetchImpl = options.fetchImpl ?? fetch;
-  const model = options.model ?? process.env['DIGEST_AI_MODEL'] ?? DEFAULT_MODEL;
-  const baseUrl = (options.baseUrl ?? process.env['DIGEST_AI_BASE'] ?? DEFAULT_API_BASE).replace(/\/$/, '');
+  let primaryError = 'no API key';
+  if (apiKey && !(fallback && primaryPaused())) {
+    const primary: AiProvider = {
+      name: 'commandcode',
+      baseUrl: (options.baseUrl ?? process.env['DIGEST_AI_BASE'] ?? DEFAULT_API_BASE).replace(/\/$/, ''),
+      model: options.model ?? process.env['DIGEST_AI_MODEL'] ?? DEFAULT_MODEL,
+      apiKey,
+      // Zero data retention, no training. Refused rather than downgraded.
+      headers: { 'x-cmd-zdr': '1' },
+      minMaxTokens: 0,
+    };
+    const res = await analyzeWith(primary, story, fetchImpl);
+    // An unparseable reply is the model's answer, not an outage: no second bill.
+    if (res.verdict || !fallback || res.error === 'unparseable reply') return res;
+    primaryError = res.error ?? 'failed';
+  }
+  if (!fallback) return { verdict: null, error: primaryError };
+  const res = await analyzeWith(fallback, story, fetchImpl);
+  return res.verdict ? res : { ...res, error: `${primaryError}; gemini: ${res.error ?? 'failed'}` };
+}
 
+async function analyzeWith(
+  provider: AiProvider,
+  story: { title: string; sourceName: string; text: string; coverage?: Coverage },
+  fetchImpl: typeof fetch,
+): Promise<AiCallResult> {
+  const { apiKey, baseUrl } = provider;
   const body = JSON.stringify({
-    model,
+    model: provider.model,
     messages: [
       { role: 'system', content: SYSTEM_PROMPT },
       {
@@ -187,7 +214,7 @@ export async function analyzeStory(
       },
     ],
     temperature: 0.1,
-    max_tokens: 400,
+    max_tokens: Math.max(400, provider.minMaxTokens),
   });
 
   let lastError = '';
@@ -199,8 +226,7 @@ export async function analyzeStory(
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
           'User-Agent': AI_USER_AGENT,
-          // Zero data retention, no training. Refused rather than downgraded.
-          'x-cmd-zdr': '1',
+          ...provider.headers,
         },
         body,
         signal: AbortSignal.timeout(AI_TIMEOUT_MS),
@@ -213,6 +239,7 @@ export async function analyzeStory(
         }
         return { verdict: null, error: lastError };
       }
+      if (provider.name === 'commandcode') notePrimaryStatus(res.status);
       if (!res.ok) {
         // 400/403 are permanent: retrying the same body only burns quota.
         const brief = await res.text().catch(() => '');
@@ -250,7 +277,12 @@ export async function analyzeCandidates<
   T extends { title: string; sourceName: string; text: string; coverage?: Coverage },
 >(
   stories: T[],
-  options: { apiKey?: string | null; fetchImpl?: typeof fetch; concurrency?: number } = {},
+  options: {
+    apiKey?: string | null;
+    fetchImpl?: typeof fetch;
+    concurrency?: number;
+    fallback?: AiProvider | null;
+  } = {},
 ): Promise<Array<{ story: T; result: AiCallResult }>> {
   const concurrency = Math.max(1, options.concurrency ?? 4);
   const out: Array<{ story: T; result: AiCallResult }> = new Array(stories.length);

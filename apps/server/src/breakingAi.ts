@@ -23,6 +23,7 @@ import {
   DEFAULT_MODEL,
   loadApiKey,
 } from './digestAi.js';
+import { geminiProvider, notePrimaryStatus, primaryPaused, type AiProvider } from './aiProviders.js';
 
 export const BREAKING_SYSTEM_PROMPT = `أنت محرر أخبار عاجلة في تطبيق أخبار عربي. كل تنبيه عاجل بيرن على موبايل القارئ، فالتنبيه الغلط مزعج.
 
@@ -69,21 +70,48 @@ export function parseBreakingVerdict(reply: string): BreakingVerdict {
  */
 export async function askBreaking(
   article: Article,
-  options: { apiKey?: string | null; fetchImpl?: typeof fetch; model?: string; baseUrl?: string } = {},
+  options: {
+    apiKey?: string | null;
+    fetchImpl?: typeof fetch;
+    model?: string;
+    baseUrl?: string;
+    /** Used when Command Code has no key or fails. Default: Gemini when its key exists. */
+    fallback?: AiProvider | null;
+  } = {},
 ): Promise<BreakingVerdict> {
   const apiKey = options.apiKey === undefined ? loadApiKey() : options.apiKey;
-  if (!apiKey) return null;
+  const fallback = options.fallback === undefined ? geminiProvider() : options.fallback;
   const fetchImpl = options.fetchImpl ?? fetch;
-  const model = options.model ?? process.env['BREAKING_AI_MODEL'] ?? process.env['DIGEST_AI_MODEL'] ?? DEFAULT_MODEL;
-  const baseUrl = (options.baseUrl ?? process.env['DIGEST_AI_BASE'] ?? DEFAULT_API_BASE).replace(/\/$/, '');
+  if (apiKey && !(fallback && primaryPaused())) {
+    const primary: AiProvider = {
+      name: 'commandcode',
+      baseUrl: (options.baseUrl ?? process.env['DIGEST_AI_BASE'] ?? DEFAULT_API_BASE).replace(/\/$/, ''),
+      model: options.model ?? process.env['BREAKING_AI_MODEL'] ?? process.env['DIGEST_AI_MODEL'] ?? DEFAULT_MODEL,
+      apiKey,
+      headers: { 'x-cmd-zdr': '1' },
+      minMaxTokens: 0,
+    };
+    const verdict = await askBreakingWith(primary, article, fetchImpl);
+    if (verdict !== null || !fallback) return verdict;
+  }
+  if (!fallback) return null;
+  return askBreakingWith(fallback, article, fetchImpl);
+}
+
+async function askBreakingWith(
+  provider: AiProvider,
+  article: Article,
+  fetchImpl: typeof fetch,
+): Promise<BreakingVerdict> {
+  const { apiKey, baseUrl } = provider;
   const body = JSON.stringify({
-    model,
+    model: provider.model,
     messages: [
       { role: 'system', content: BREAKING_SYSTEM_PROMPT },
       { role: 'user', content: buildBreakingPrompt(article) },
     ],
     temperature: 0,
-    max_tokens: 60,
+    max_tokens: Math.max(60, provider.minMaxTokens),
   });
 
   for (let attempt = 0; attempt < BREAKING_AI_ATTEMPTS; attempt += 1) {
@@ -94,11 +122,12 @@ export async function askBreaking(
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
           'User-Agent': AI_USER_AGENT,
-          'x-cmd-zdr': '1',
+          ...provider.headers,
         },
         body,
         signal: AbortSignal.timeout(BREAKING_AI_TIMEOUT_MS),
       });
+      if (provider.name === 'commandcode') notePrimaryStatus(res.status);
       if (res.status === 429 || res.status >= 500) {
         if (attempt < BREAKING_AI_ATTEMPTS - 1) {
           await new Promise((r) => setTimeout(r, 1000));
